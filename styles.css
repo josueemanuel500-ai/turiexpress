@@ -398,3 +398,17 @@ img.brand-mark { background: none; border-radius: 0; object-fit: contain; }
 .coupon-message:empty { display: none; }
 .coupon-message.bad { color: var(--bad); }
 .price-estimate .discount { color: var(--ok); font-weight: 700; font-size: 14.5px; }
+
+/* Modelos de la flota: foto completa (contain), sin recortes, sobre fondo blanco. */
+.models-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.model-card { padding: 16px 18px 20px; }
+.model-photo { margin: 0 0 4px; aspect-ratio: 16 / 10; border-radius: 16px; background: #fff; overflow: hidden; }
+.model-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.model-card h3, .model-card p { margin: 0; }
+.model-seats { font-weight: 700; color: var(--ink); font-size: 14px; }
+@media (max-width: 620px) {
+  .models-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .model-card { padding: 10px 12px 14px; }
+  .model-card h3 { font-size: 16px; }
+  .model-card p { font-size: 13px; }
+}

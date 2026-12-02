@@ -8,7 +8,7 @@ import { LEGAL } from './legal.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://turiexpress.com.mx';
-const VERSION = '20261201a';
+const VERSION = '20261201b';
 const WA = '529995095005';
 const WA_DISPLAY = '+52 999 509 5005';
 const PANEL_URL = 'https://api.turiexpress.com.mx/';
@@ -233,7 +233,7 @@ ${ctaBand(x, lang)}`,
     <div class="actions" style="margin-top:20px"><a class="btn btn-primary" href="${urlOf('availability', lang)}">${icon('calendar')}${x('Consultar fechas', 'Check dates')}</a></div>
   </div>
 </div></section>
-${otherModels(x)}
+${otherModels(x, lang)}
 ${ctaBand(x, lang)}`,
   },
 
@@ -335,18 +335,24 @@ ${ctaBand(x, lang)}`,
     ['Aviso de privacidad de Turi Express MX: qué datos recabamos, para qué y cuánto tiempo los conservamos.', 'Turi Express MX privacy notice: what data we collect, why, and how long we keep it.']),
 };
 
-function otherModels(x) {
+function otherModels(x, lang) {
+  // Fotos de estudio en fondo blanco, 800×500 (16:10); se muestran completas, nunca recortadas.
   const models = [
-    ['van', 'Nissan Urvan Equipada', x('Hasta 15 pasajeros', 'Up to 15 passengers'), x('Más confort para viajes largos y grupos que buscan algo extra.', 'Extra comfort for long trips and groups who want more.')],
-    ['car', 'Toyota Avanza', x('7 pasajeros · automática', '7 passengers · automatic'), x('Ideal para familias y grupos pequeños.', 'Great for families and small groups.')],
-    ['car', 'Toyota Sienna', x('7 pasajeros · automática', '7 passengers · automatic'), x('Minivan cómoda para viajes en familia.', 'A comfortable minivan for family trips.')],
-    ['car', 'Kia K3', x('5 pasajeros · automático', '5 passengers · automatic'), x('Sedán práctico para la ciudad y la carretera.', 'A practical sedan for city and highway.')],
+    ['urvan-sencilla', 'Nissan Urvan', x('Hasta 15 pasajeros · manual', 'Up to 15 passengers · manual'), x('Nuestra unidad para grupos: resérvala en línea.', 'Our group van: book it online.'), true],
+    ['urvan-equipada', 'Nissan Urvan Equipada', x('Hasta 15 pasajeros', 'Up to 15 passengers'), x('Más confort para viajes largos.', 'Extra comfort for long trips.')],
+    ['toyota-avanza', 'Toyota Avanza', x('7 pasajeros · automática', '7 passengers · automatic'), x('Ideal para familias y grupos pequeños.', 'Great for families and small groups.')],
+    ['toyota-sienna', 'Toyota Sienna', x('7 pasajeros · automática', '7 passengers · automatic'), x('Minivan cómoda para viajes en familia.', 'A comfortable minivan for family trips.')],
+    ['kia-k3', 'Kia K3', x('5 pasajeros · automático', '5 passengers · automatic'), x('Sedán práctico para ciudad y carretera.', 'A practical sedan for city and highway.')],
   ];
+  const cta = (name, online) => online
+    ? `<a class="link-arrow" href="${urlOf('availability', lang)}">${x('Consultar fechas', 'Check dates')}${icon('arrow')}</a>`
+    : `<a class="link-arrow" href="${waHref(x(`Hola, me interesa rentar un ${name}. ¿Qué disponibilidad y precio tienen?`, `Hi, I'm interested in renting a ${name}. What availability and price do you have?`))}" target="_blank" rel="noopener">${x('Cotizar por WhatsApp', 'Get a quote on WhatsApp')}${icon('arrow')}</a>`;
   return `<section class="section"><div class="wrap">
-  <div class="section-head center"><span class="eyebrow">${x('Más opciones', 'More options')}</span><h2>${x('Otros vehículos', 'Other vehicles')}</h2>
-    <p>${x('Pregúntanos por disponibilidad y precio de estos modelos por WhatsApp.', 'Ask us about availability and price for these models on WhatsApp.')}</p></div>
-  <div class="grid-4">${models.map(([ic, name, seats, text]) => `<article class="card"><span class="icon">${icon(ic)}</span><h3>${name}</h3><p><strong>${seats}</strong></p><p>${text}</p>
-    <a class="link-arrow" href="${waHref(x(`Hola, me interesa rentar un ${name}. ¿Qué disponibilidad y precio tienen?`, `Hi, I'm interested in renting a ${name}. What availability and price do you have?`))}" target="_blank" rel="noopener">${x('Cotizar por WhatsApp', 'Get a quote on WhatsApp')}${icon('arrow')}</a></article>`).join('')}</div>
+  <div class="section-head center"><span class="eyebrow">${x('Nuestros modelos', 'Our models')}</span><h2>${x('Elige tu vehículo', 'Choose your vehicle')}</h2>
+    <p>${x('La Urvan se reserva en línea; los demás modelos se cotizan por WhatsApp.', 'The Urvan can be booked online; ask for a quote on WhatsApp for the other models.')}</p></div>
+  <div class="models-grid">${models.map(([img, name, seats, text, online]) => `<article class="card model-card">
+    <figure class="model-photo"><img src="/auto-${img}.webp" width="800" height="500" loading="lazy" alt="${name}"></figure>
+    <h3>${name}</h3><p class="model-seats">${seats}</p><p>${text}</p>${cta(name, online)}</article>`).join('')}</div>
 </div></section>`;
 }
 
