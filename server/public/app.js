@@ -1,10 +1,10 @@
 // Panel de Turi Express. Sin dependencias ni compilación: módulos nativos del navegador.
 // La sesión vive en una cookie httpOnly (el JavaScript nunca ve el token).
 
-import { ic, hydrateIcons } from './icons.js?v=12';
-import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=12';
+import { ic, hydrateIcons } from './icons.js?v=13';
+import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=13';
 
-const APP_VERSION = '1.5.0'; // Versión del panel; debe coincidir con version.json al desplegar.
+const APP_VERSION = '1.5.1'; // Versión del panel; debe coincidir con version.json al desplegar.
 const TZ = 'America/Merida';
 const OFFSET_H = 6; // Mérida: UTC-6 todo el año
 const $ = (s, el = document) => el.querySelector(s);
@@ -1447,7 +1447,7 @@ function vehicleModal(id) {
     <div class="grid2">
       <label>Nombre<input name="name" required placeholder="Ej. Urvan 4" value="${esc(v.name)}"></label>
       <label>Tipo de vehículo<input name="vehicle_type" required maxlength="60" list="vehicle-types" value="${esc(v.vehicle_type ?? 'Nissan Urvan')}">
-        <datalist id="vehicle-types">${[...new Set(['Nissan Urvan', 'Toyota Hiace', 'Sedán', 'SUV', ...state.vehicles.map(x => x.vehicle_type).filter(Boolean)])].map(t => `<option value="${esc(t)}">`).join('')}</datalist></label>
+        <datalist id="vehicle-types">${[...new Set(['Nissan Urvan', 'Nissan Urvan Equipada', 'Toyota Avanza', 'Toyota Sienna', 'Kia K3', ...state.vehicles.map(x => x.vehicle_type).filter(Boolean)])].map(t => `<option value="${esc(t)}">`).join('')}</datalist></label>
       <label>Placas<input name="plate" value="${esc(v.plate ?? '')}"></label>
       <label>Pasajeros<input name="capacity" type="number" min="1" max="60" required value="${v.capacity}"></label>
       <label>Año<input name="model_year" type="number" min="1990" max="2100" value="${v.model_year ?? ''}"></label>
@@ -1478,6 +1478,7 @@ function vehicleModal(id) {
     <label>Notas<textarea name="notes">${esc(v.notes ?? '')}</textarea></label>
     <label class="check"><input type="checkbox" name="active" ${v.active ? 'checked' : ''}> Activa (disponible para rentar)</label>
     <label class="check"><input type="checkbox" name="on_website" ${v.on_website !== false ? 'checked' : ''}> Ofrecer en la página web (calendario público)</label>
+    <p class="muted" style="margin:-6px 0 0"><small>Solo aplica al tipo «Nissan Urvan»: el calendario público vende Urvan de 15 pasajeros. Los demás modelos se cotizan por WhatsApp.</small></p>
     <p class="form-error" hidden></p>
     <div class="row"><button class="btn primary" type="submit">Guardar</button><button class="btn" type="button" data-action="close-modal">Cancelar</button></div></form>`,
   card => onSubmit($('#mform', card), async d => {

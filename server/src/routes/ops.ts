@@ -581,7 +581,7 @@ export async function opsRoutes(app: FastifyInstance) {
   const vehicleValues = (b: z.infer<typeof vehicleInput>) => [b.name, b.plate, b.capacity, b.model_year ?? null, b.color,
     b.odometer_km ?? null, b.active, b.notes, b.insurance_expires ?? null, b.verification_expires ?? null, b.permit_expires ?? null,
     b.service_every_km, b.service_every_months, b.vehicle_type, b.daily_rate_cents ?? null,
-    b.daily_rate_cents != null ? (b.weekly_rate_cents ?? null) : null, b.on_website, b.gps_url];
+    b.daily_rate_cents != null ? (b.weekly_rate_cents ?? null) : null, b.on_website && b.vehicle_type === 'Nissan Urvan', b.gps_url];
   const plateTaken = (error: any) => error?.code === '23505' ? 'Ya hay otra unidad con esas placas' : null;
 
   app.put('/v1/ops/vehicles/:id', { preHandler: requireAdmin }, async (req: any, reply) => {

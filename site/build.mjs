@@ -8,7 +8,7 @@ import { LEGAL } from './legal.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://turiexpress.com.mx';
-const VERSION = '20261127f';
+const VERSION = '20261201a';
 const WA = '529995095005';
 const WA_DISPLAY = '+52 999 509 5005';
 const PANEL_URL = 'https://api.turiexpress.com.mx/';
@@ -52,6 +52,7 @@ const P = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
   pin: '<path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   route: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>',
+  car: '<path d="M5 16H4a1 1 0 0 1-1-1v-3l2-5a2 2 0 0 1 1.9-1.3h10.2A2 2 0 0 1 19 7l2 5v3a1 1 0 0 1-1 1h-1"/><path d="M3.5 12h17M9 16h6"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/>',
   bag: '<rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M9 7V5a3 3 0 0 1 6 0v2M4 12h16"/>',
 };
 const icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
@@ -186,7 +187,7 @@ const CONTENT = {
 
 <section class="section" id="${x('disponibilidad', 'availability')}"><div class="wrap">
   <div class="section-head"><span class="eyebrow">${x('Disponibilidad', 'Availability')}</span><h2>${x('Elige tus fechas', 'Pick your dates')}</h2>
-    <p>${x('Todas nuestras unidades son Nissan Urvan. Si una está ocupada, te asignamos otra libre automáticamente.', 'All our vans are Nissan Urvan. If one is booked, we automatically assign you another free one.')}</p></div>
+    <p>${x('Reserva en línea una Nissan Urvan; si una está ocupada, te asignamos otra libre. Para Avanza, Sienna o Kia K3 cotiza por WhatsApp.', 'Book a Nissan Urvan online; if one is booked, we assign you another free one. For Avanza, Sienna or Kia K3, ask for a quote on WhatsApp.')}</p></div>
   ${bookingBlock(x, lang)}
 </div></section>
 
@@ -214,7 +215,7 @@ ${ctaBand(x, lang)}`,
 
   fleet: {
     title: ['Flota | TURI EXPRESS MX', 'Fleet | TURI EXPRESS MX'],
-    description: ['Conoce la Nissan Urvan de 15 pasajeros disponible para renta con Turi Express MX en Mérida.', 'Meet the 15-passenger Nissan Urvan available for rent with Turi Express MX in Mérida.'],
+    description: ['Renta de Nissan Urvan de 15 pasajeros, Urvan Equipada, Toyota Avanza, Toyota Sienna y Kia K3 en Mérida con Turi Express MX.', 'Rent a 15-passenger Nissan Urvan, Urvan Equipada, Toyota Avanza, Toyota Sienna or Kia K3 in Mérida with Turi Express MX.'],
     body: (x, lang) => `
 <section class="wrap"><div class="page-hero"><span class="eyebrow">${x('Nuestra flota', 'Our fleet')}</span><h1>${x('Una Urvan para cada gran plan.', 'A van for every big plan.')}</h1>
   <p>${x('Espacio, comodidad y atención directa para tu grupo.', 'Space, comfort and direct service for your group.')}</p></div></section>
@@ -232,6 +233,7 @@ ${ctaBand(x, lang)}`,
     <div class="actions" style="margin-top:20px"><a class="btn btn-primary" href="${urlOf('availability', lang)}">${icon('calendar')}${x('Consultar fechas', 'Check dates')}</a></div>
   </div>
 </div></section>
+${otherModels(x)}
 ${ctaBand(x, lang)}`,
   },
 
@@ -332,6 +334,21 @@ ${ctaBand(x, lang)}`,
   privacy: legal('privacy', ['Aviso de Privacidad | TURI EXPRESS MX', 'Privacy Notice | TURI EXPRESS MX'],
     ['Aviso de privacidad de Turi Express MX: qué datos recabamos, para qué y cuánto tiempo los conservamos.', 'Turi Express MX privacy notice: what data we collect, why, and how long we keep it.']),
 };
+
+function otherModels(x) {
+  const models = [
+    ['van', 'Nissan Urvan Equipada', x('Hasta 15 pasajeros', 'Up to 15 passengers'), x('Más confort para viajes largos y grupos que buscan algo extra.', 'Extra comfort for long trips and groups who want more.')],
+    ['car', 'Toyota Avanza', x('7 pasajeros · automática', '7 passengers · automatic'), x('Ideal para familias y grupos pequeños.', 'Great for families and small groups.')],
+    ['car', 'Toyota Sienna', x('7 pasajeros · automática', '7 passengers · automatic'), x('Minivan cómoda para viajes en familia.', 'A comfortable minivan for family trips.')],
+    ['car', 'Kia K3', x('5 pasajeros · automático', '5 passengers · automatic'), x('Sedán práctico para la ciudad y la carretera.', 'A practical sedan for city and highway.')],
+  ];
+  return `<section class="section"><div class="wrap">
+  <div class="section-head center"><span class="eyebrow">${x('Más opciones', 'More options')}</span><h2>${x('Otros vehículos', 'Other vehicles')}</h2>
+    <p>${x('Pregúntanos por disponibilidad y precio de estos modelos por WhatsApp.', 'Ask us about availability and price for these models on WhatsApp.')}</p></div>
+  <div class="grid-4">${models.map(([ic, name, seats, text]) => `<article class="card"><span class="icon">${icon(ic)}</span><h3>${name}</h3><p><strong>${seats}</strong></p><p>${text}</p>
+    <a class="link-arrow" href="${waHref(x(`Hola, me interesa rentar un ${name}. ¿Qué disponibilidad y precio tienen?`, `Hi, I'm interested in renting a ${name}. What availability and price do you have?`))}" target="_blank" rel="noopener">${x('Cotizar por WhatsApp', 'Get a quote on WhatsApp')}${icon('arrow')}</a></article>`).join('')}</div>
+</div></section>`;
+}
 
 function requirementCards(x) {
   return `<div class="grid-4">
