@@ -13,8 +13,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="/app.css?v=13">
-  <script src="/app.js?v=13" type="module"></script>
+  <link rel="stylesheet" href="/app.css?v=14">
+  <script src="/app.js?v=14" type="module"></script>
 </head>
 <body>
   <div id="boot" class="boot"><div class="spinner"></div></div>
@@ -31,6 +31,7 @@
       </label>
       <p id="login-error" class="form-error" role="alert" hidden></p>
       <button class="btn primary block" type="submit">Entrar</button>
+      <button class="btn block" type="button" data-action="install" data-install hidden><i data-icon="download"></i>Instalar app</button>
     </form>
   </section>
 
@@ -45,6 +46,7 @@
         <a href="#/gastos" data-nav="gastos"><i data-icon="wallet"></i><span>Gastos</span></a>
         <a href="#/ajustes" data-nav="ajustes"><i data-icon="settings"></i><span>Ajustes</span></a>
       </nav>
+      <button class="side-install" type="button" data-action="install" data-install hidden><i data-icon="download"></i><span>Instalar app</span></button>
     </aside>
     <main id="view" class="view" tabindex="-1"></main>
     <a href="#/nueva" class="fab" id="fab" aria-label="Nueva renta"><i data-icon="plus"></i></a>

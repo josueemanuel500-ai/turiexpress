@@ -471,3 +471,15 @@ legend { border-bottom-color: var(--line); }
 img.logo-dot { background: none !important; border-radius: 0 !important; object-fit: contain; }
 img.login-logo { background: none !important; box-shadow: none !important; border-radius: 0 !important; width: 64px; height: 64px; object-fit: contain; }
 .item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* Instalar como app (PWA): botón en el menú lateral (solo escritorio), en el login y en Ajustes. */
+.side-install { display: none; }
+@media (min-width: 900px) {
+  .side-install:not([hidden]) { display: flex; gap: 12px; align-items: center; height: 44px; width: 100%; margin-top: 14px; padding: 0 12px; border: 1px dashed var(--line); border-radius: 10px;
+    background: none; color: var(--muted); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+  .side-install:hover { color: var(--ink); border-style: solid; }
+  .side-install .ic { width: 20px; height: 20px; }
+}
+.login-card [data-action="install"] { margin-top: 2px; }
+.login-card [data-action="install"] .ic { width: 18px; height: 18px; }
+.install-steps { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 10px; line-height: 1.45; }

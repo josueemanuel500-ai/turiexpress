@@ -1,10 +1,10 @@
 // Panel de Turi Express. Sin dependencias ni compilación: módulos nativos del navegador.
 // La sesión vive en una cookie httpOnly (el JavaScript nunca ve el token).
 
-import { ic, hydrateIcons } from './icons.js?v=13';
-import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=13';
+import { ic, hydrateIcons } from './icons.js?v=14';
+import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=14';
 
-const APP_VERSION = '1.5.1'; // Versión del panel; debe coincidir con version.json al desplegar.
+const APP_VERSION = '1.6.0'; // Versión del panel; debe coincidir con version.json al desplegar.
 const TZ = 'America/Merida';
 const OFFSET_H = 6; // Mérida: UTC-6 todo el año
 const $ = (s, el = document) => el.querySelector(s);
@@ -1283,6 +1283,7 @@ views.ajustes = {
     return `
       <div class="view-head"><h1>Ajustes</h1></div>
       ${androidApp ? updateCard() : ''}
+      ${installCard()}
       ${admin ? `
       <form id="pricing" class="card section stack">
         <h2 class="with-ic">${ic('coin')}Tarifas</h2>
@@ -1519,6 +1520,47 @@ async function staffModal(id) {
 // La app Android abre el panel con ?app=<versión>; se recuerda para mostrarla en Ajustes.
 const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// ───────────────────────────── Instalar como app (PWA) ─────────────────────────────
+// Chrome/Edge (Android y computadora) ofrecen la instalación con beforeinstallprompt;
+// en iPhone/iPad no existe: se instala desde Safari → Compartir → Agregar a inicio.
+let installPrompt = null;
+const canOfferInstall = () => !STANDALONE && !androidApp && (installPrompt || IOS);
+function syncInstallButtons() {
+  document.querySelectorAll('[data-install]').forEach(el => { el.hidden = !canOfferInstall(); });
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; syncInstallButtons(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; syncInstallButtons(); toast('Panel instalado: ábrelo desde tu pantalla de inicio'); });
+
+function installCard() {
+  if (STANDALONE || androidApp) return '';
+  return `
+    <div class="card section stack" data-install ${canOfferInstall() ? '' : 'hidden'}>
+      <h2 class="with-ic">${ic('download')}Instalar el panel como app</h2>
+      <p class="muted" style="margin:0">Ábrelo desde un ícono en tu pantalla de inicio o escritorio, a pantalla completa y con notificaciones.</p>
+      <div><button class="btn primary" data-action="install">${ic('download')}Instalar app</button></div>
+    </div>`;
+}
+
+async function installApp() {
+  if (installPrompt) {
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') installPrompt = null;
+    syncInstallButtons();
+    return;
+  }
+  const safari = IOS && !/crios|fxios|edgios/i.test(navigator.userAgent);
+  openModal(`<h2>Instalar en iPhone o iPad</h2>
+    ${safari ? '' : '<div class="banner info"><span>Abre esta página en <strong>Safari</strong>: solo desde Safari se puede agregar a inicio.</span></div>'}
+    <ol class="install-steps">
+      <li>Toca el botón <strong>Compartir</strong> (el cuadro con la flecha hacia arriba) en la barra de Safari.</li>
+      <li>Elige <strong>Agregar a inicio</strong>. Si no lo ves, desliza la lista hacia abajo.</li>
+      <li>Toca <strong>Agregar</strong>. El panel aparece como app con el logo de Turi Express.</li>
+    </ol>
+    <p class="muted"><small>Ábrelo siempre desde ese ícono: así recibes las notificaciones de solicitudes nuevas.</small></p>
+    <div class="row"><button class="btn primary" type="button" data-action="close-modal">Entendido</button></div>`);
+}
+
 const androidApp = (() => {
   const v = new URLSearchParams(location.search).get('app');
   try {
@@ -1623,6 +1665,7 @@ document.addEventListener('click', async e => {
       el.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña'); break;
     }
     case 'reload': location.reload(); break;
+    case 'install': run(installApp); break;
     case 'reload-view': route(); break;
     case 'go': location.hash = el.dataset.href; break;
     case 'cal-new': location.hash = `#/nueva?vehicle=${el.dataset.vehicle}&date=${el.dataset.date}`; break;

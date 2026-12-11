@@ -7,7 +7,7 @@
   "start_url": "/#/inicio",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#eceef1",
   "theme_color": "#ffffff",
   "icons": [
