@@ -1,6 +1,6 @@
 import { pool } from './db.js';
 import { env } from './env.js';
-import { logEvent } from './common.js';
+import { bumpDataVersion, logEvent } from './common.js';
 import { readFile, statfs } from 'node:fs/promises';
 import { BACKUP_STATUS, purgeMedia, VEHICLE_COLUMNS, vehicleAlerts } from './operations.js';
 import { notifyStaff } from './push.js';
@@ -101,9 +101,35 @@ async function expireHolds(today: string, log: (m: string) => void) {
   const expired = await pool.query(
     `UPDATE reservation SET status='cancelled', hold_until=NULL, updated_at=now()
       WHERE status='hold' AND hold_until < now() RETURNING id, folio, client_name`);
+  if (expired.rowCount) bumpDataVersion();
   for (const r of expired.rows) {
     await logEvent(pool, r.id, null, 'hold_expired', {});
     await notifyStaff({ title: `Apartado vencido ${r.folio}`, body: `Se liberaron las fechas de ${r.client_name}`, url: `/#/reservas/${r.id}`, tag: `hold-${r.id}` }, log);
+  }
+}
+
+/**
+ * Solicitudes de la web sin atender: se vuelve a avisar a los 15, 30 y 45 minutos
+ * mientras sigan "Apartadas", para que ningún cliente se quede esperando respuesta.
+ */
+async function nudgeNewRequests(today: string, log: (m: string) => void) {
+  for (const step of [1, 2, 3]) {
+    const { rows } = await pool.query(
+      `SELECT r.id, r.folio, r.client_name, COALESCE(v.vehicle_type, 'Unidad') AS model,
+              floor(EXTRACT(epoch FROM now() - r.created_at) / 60)::int AS minutes
+         FROM reservation r LEFT JOIN vehicle v ON v.id = r.vehicle_id
+        WHERE r.status='hold' AND r.source='website' AND r.created_at < now() - make_interval(mins => $1::int)
+          AND r.created_at > now() - interval '6 hours'`, [step * 15]);
+    for (const r of rows) {
+      const claim = await pool.query(
+        'INSERT INTO reminder_log (reservation_id, kind, sent_on) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [r.id, `request_nudge_${step}`, today]);
+      if (!claim.rowCount) continue;
+      await notifyStaff({
+        title: `⏰ Cliente esperando · ${r.folio}`,
+        body: `${r.client_name} pidió ${r.model} hace ${r.minutes} min y aún no se confirma. Escríbele por WhatsApp.`,
+        url: `/#/reservas/${r.id}`, tag: `reservation-${r.id}`, urgent: true,
+      }, log);
+    }
   }
 }
 
@@ -157,6 +183,7 @@ export function startReminders(log: (m: string) => void) {
       if (hour >= DAILY_HOUR) await dailySummary(date, log);
       await perReservation(date, log);
       await expireHolds(date, log);
+      await nudgeNewRequests(date, log);
       if (hour >= DAILY_HOUR) await maintenanceAlerts(date, log);
       if (hour >= DAILY_HOUR) await systemAlerts(date, log);
       await heartbeat();
@@ -167,5 +194,5 @@ export function startReminders(log: (m: string) => void) {
     }
   };
   setTimeout(tick, 15_000);
-  return setInterval(tick, 5 * 60 * 1000);
+  return setInterval(tick, 2 * 60 * 1000);
 }

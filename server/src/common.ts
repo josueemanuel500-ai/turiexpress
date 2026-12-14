@@ -79,3 +79,12 @@ export async function freeVehicles(db: Tx | typeof pool, startsAt: string, endsA
   );
   return rows as { id: string; code: string; name: string }[];
 }
+
+/**
+ * Versión de los datos del panel: sube con cada cambio (guardar, cobrar, nueva solicitud…).
+ * El panel la consulta cada pocos segundos y, si cambió, recarga la vista: así dos computadoras
+ * ven lo mismo sin actualizar a mano. Vive en memoria: al reiniciar el servidor arranca de nuevo.
+ */
+let dataVersion = Date.now();
+export const bumpDataVersion = () => { dataVersion += 1; };
+export const currentDataVersion = () => dataVersion;

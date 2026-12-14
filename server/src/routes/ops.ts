@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { hashPassword, passwordRule, requireAdmin, requireStaff } from '../auth.js';
-import { dateSchema, freeVehicles, isoDateTime, logEvent, phoneSchema, upsertClient } from '../common.js';
+import { BLOCKING, currentDataVersion, dateSchema, freeVehicles, isoDateTime, logEvent, phoneSchema, upsertClient } from '../common.js';
 import { buildContract } from '../contract.js';
 import { getSetting, pool, tx } from '../db.js';
 import { env } from '../env.js';
@@ -117,7 +117,7 @@ export async function opsRoutes(app: FastifyInstance) {
   // ───────────────────────── Catálogo y cotizador ─────────────────────────
   app.get('/v1/ops/bootstrap', async req => {
     const [vehicles, pricing, business, seasons, extras] = await Promise.all([
-      pool.query(`SELECT ${VEHICLE_COLUMNS} FROM vehicle ORDER BY code`),
+      pool.query(`SELECT ${VEHICLE_COLUMNS} FROM vehicle WHERE deleted_at IS NULL ORDER BY code`),
       getSetting('pricing', DEFAULT_PRICING),
       getSetting('business', {}),
       getSeasons(),
@@ -129,6 +129,12 @@ export async function opsRoutes(app: FastifyInstance) {
       vehicles: vehicles.rows.map(v => ({ ...v, alerts: vehicleAlerts(v) })), pricing, business, seasons, extras, fx,
       push: { enabled: pushEnabled, publicKey: env.VAPID_PUBLIC_KEY ?? null },
     };
+  });
+
+  /** Latido del panel: versión de los datos y solicitudes web por confirmar (para recargar y avisar). */
+  app.get('/v1/ops/pulse', async () => {
+    const { rows } = await pool.query(`SELECT count(*)::int AS n FROM reservation WHERE status='hold' AND source='website'`);
+    return { v: currentDataVersion(), pending: rows[0].n };
   });
 
   app.get('/v1/ops/quote', async req => {
@@ -294,7 +300,8 @@ export async function opsRoutes(app: FastifyInstance) {
       pool.query('SELECT id, stage, slot, created_at FROM inspection_photo WHERE reservation_id=$1 ORDER BY created_at', [id]),
     ]);
     const c = client.rows[0] ?? null;
-    return { reservation, payments: payments.rows, events: events.rows, client: c, charges: charges.rows, photos: photos.rows,
+    // El historial de movimientos es de auditoría: solo lo ve un administrador.
+    return { reservation, payments: payments.rows, events: req.staff!.role === 'admin' ? events.rows : [], client: c, charges: charges.rows, photos: photos.rows,
       blocked_matches: c ? await blockedMatches(c) : [] };
   });
 
@@ -575,13 +582,17 @@ export async function opsRoutes(app: FastifyInstance) {
     daily_rate_cents: cents.nullish(),
     weekly_rate_cents: cents.nullish(),
     on_website: z.boolean().default(true),
+    price_policy: z.enum(['general', 'own', 'quote']).default('general'),
     gps_url: z.string().trim().max(500).nullish().or(z.literal('')).transform(v => v || null)
       .refine(u => u == null || /^https:\/\/\S+$/.test(u), 'El enlace del GPS debe empezar con https://'),
   });
   const vehicleValues = (b: z.infer<typeof vehicleInput>) => [b.name, b.plate, b.capacity, b.model_year ?? null, b.color,
     b.odometer_km ?? null, b.active, b.notes, b.insurance_expires ?? null, b.verification_expires ?? null, b.permit_expires ?? null,
-    b.service_every_km, b.service_every_months, b.vehicle_type, b.daily_rate_cents ?? null,
-    b.daily_rate_cents != null ? (b.weekly_rate_cents ?? null) : null, b.on_website && b.vehicle_type === 'Nissan Urvan', b.gps_url];
+    b.service_every_km, b.service_every_months, b.vehicle_type,
+    // La tarifa propia solo se guarda si la unidad cobra "tarifa propia".
+    ownRates(b) ? b.daily_rate_cents : null, ownRates(b) ? (b.weekly_rate_cents ?? null) : null, b.on_website, b.gps_url,
+    ownRates(b) ? 'own' : b.price_policy === 'own' ? 'general' : b.price_policy];
+  const ownRates = (b: z.infer<typeof vehicleInput>) => b.price_policy === 'own' && b.daily_rate_cents != null;
   const plateTaken = (error: any) => error?.code === '23505' ? 'Ya hay otra unidad con esas placas' : null;
 
   app.put('/v1/ops/vehicles/:id', { preHandler: requireAdmin }, async (req: any, reply) => {
@@ -591,8 +602,8 @@ export async function opsRoutes(app: FastifyInstance) {
       const { rows } = await pool.query(
         `UPDATE vehicle SET name=$2, plate=$3, capacity=$4, model_year=$5, color=$6, odometer_km=$7, active=$8, notes=$9,
             insurance_expires=$10, verification_expires=$11, permit_expires=$12, service_every_km=$13, service_every_months=$14,
-            vehicle_type=$15, daily_rate_cents=$16, weekly_rate_cents=$17, on_website=$18, gps_url=$19
-          WHERE id=$1 RETURNING ${VEHICLE_COLUMNS}`, [id, ...vehicleValues(b)]);
+            vehicle_type=$15, daily_rate_cents=$16, weekly_rate_cents=$17, on_website=$18, gps_url=$19, price_policy=$20
+          WHERE id=$1 AND deleted_at IS NULL RETURNING ${VEHICLE_COLUMNS}`, [id, ...vehicleValues(b)]);
       if (!rows[0]) return reply.code(404).send({ error: { message: 'Unidad no encontrada' } });
       return { vehicle: { ...rows[0], alerts: vehicleAlerts(rows[0]) } };
     } catch (error) {
@@ -608,14 +619,43 @@ export async function opsRoutes(app: FastifyInstance) {
       const { rows } = await pool.query(
         `INSERT INTO vehicle (code, name, plate, capacity, model_year, color, odometer_km, active, notes, insurance_expires,
             verification_expires, permit_expires, service_every_km, service_every_months, vehicle_type, daily_rate_cents,
-            weekly_rate_cents, on_website, gps_url)
-         VALUES ('VEH-' || lpad(((SELECT count(*) FROM vehicle) + 1)::text, 2, '0'),
-            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING ${VEHICLE_COLUMNS}`, vehicleValues(b));
+            weekly_rate_cents, on_website, gps_url, price_policy)
+         VALUES ('VEH-' || lpad(((SELECT COALESCE(max(substring(code from '([0-9]+)$')::int), 0) FROM vehicle) + 1)::text, 2, '0'),
+            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING ${VEHICLE_COLUMNS}`, vehicleValues(b));
       return reply.code(201).send({ vehicle: { ...rows[0], alerts: vehicleAlerts(rows[0]) } });
     } catch (error) {
       const msg = plateTaken(error); if (msg) return reply.code(409).send({ error: { message: msg } });
       throw error;
     }
+  });
+
+  /**
+   * Eliminar una unidad. Si nunca se usó, se borra; si tiene historial (rentas, gastos…), se da de baja:
+   * desaparece del panel y de la web, pero sus rentas pasadas y reportes se conservan.
+   */
+  app.delete('/v1/ops/vehicles/:id', { preHandler: requireAdmin }, async (req: any, reply) => {
+    const id = uuid.parse(req.params.id);
+    const upcoming = await pool.query(
+      `SELECT count(*)::int AS n FROM reservation WHERE vehicle_id=$1 AND status = ANY($2::reservation_status[]) AND ends_at > now()`,
+      [id, BLOCKING]);
+    if (upcoming.rows[0].n > 0) {
+      return reply.code(409).send({ error: { message: `Esta unidad tiene ${upcoming.rows[0].n} renta(s) activa(s) o próxima(s). Cámbialas a otra unidad antes de eliminarla.` } });
+    }
+    const result = await tx(async db => {
+      await db.query('SAVEPOINT del');
+      try {
+        const { rowCount } = await db.query('DELETE FROM vehicle WHERE id=$1', [id]);
+        return rowCount ? 'deleted' : null;
+      } catch (error: any) {
+        if (error?.code !== '23503') throw error; // 23503: la usan rentas, gastos u otros registros
+        await db.query('ROLLBACK TO SAVEPOINT del');
+        const { rowCount } = await db.query(
+          `UPDATE vehicle SET deleted_at=now(), active=false, on_website=false WHERE id=$1 AND deleted_at IS NULL`, [id]);
+        return rowCount ? 'archived' : null;
+      }
+    });
+    if (!result) return reply.code(404).send({ error: { message: 'Unidad no encontrada' } });
+    return { ok: true, result };
   });
 
   // ───────────────────────────── Cupones ─────────────────────────────

@@ -1,7 +1,7 @@
 // Calendario público y solicitud de renta (español e inglés). Requiere site.js (window.TURI).
 // La ocupación viene de la API propia y solo trae rangos de fechas por unidad, nunca datos de clientes.
 (() => {
-  const { API_BASE, waLink, t, locale, fmtMXN, fmtUSD, lang } = window.TURI;
+  const { API_BASE, waLink, t, locale, fmtMXN, fmtUSD, lang, modelPhoto, shortMXN } = window.TURI;
   if (!document.querySelector('#booking-form')) return;
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -15,6 +15,9 @@
     month: new Date(today.getFullYear(), today.getMonth(), 1),
     start: null, end: null,
     units: [{ id: 'u1' }, { id: 'u2' }, { id: 'u3' }],
+    allUnits: null,    // todas las unidades de la web, con su modelo (vehicle_type)
+    models: [],        // modelos que se ofrecen en línea
+    model: null,       // modelo elegido; null = cualquiera (sin conexión con el sistema)
     busy: [],          // { unit, from, to } en fechas locales AAAA-MM-DD
     pricing: null,     // { daily_cents, weekly_cents, deposit_cents, usd_rate }
     coupon: '',        // código aplicado (se valida en el servidor con cada cotización)
@@ -32,12 +35,52 @@
       const res = await fetch(`${API_BASE}/public/availability?from=${from}&to=${to}`);
       if (!res.ok) throw new Error('availability');
       const { vehicles, busy } = await res.json();
-      if (vehicles.length) state.units = vehicles;
+      state.allUnits = vehicles;
+      filterUnits();
       state.busy = busy.map(b => ({ unit: b.vehicle_id, from: meridaDate(b.starts_at), to: meridaDate(b.ends_at) }));
     } catch {
       // Sin conexión con el sistema: se deja elegir fechas y se confirma por WhatsApp.
       state.busy = [];
     }
+    render();
+  }
+
+  const currentModel = () => state.models.find(m => m.type === state.model) ?? null;
+  const modelName = () => state.model ?? 'Nissan Urvan';
+
+  /** Solo cuentan las unidades del modelo elegido: un día está ocupado si no queda ninguna libre de ese modelo. */
+  function filterUnits() {
+    if (!state.allUnits) return;
+    const mine = state.model ? state.allUnits.filter(u => u.vehicle_type === state.model) : state.allUnits;
+    state.units = mine.length ? mine : state.allUnits.length ? [] : state.units;
+  }
+
+  function renderModels() {
+    const box = $('#model-picker');
+    if (!box || state.models.length < 2) { if (box) box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = state.models.map(m => `<button type="button" class="model-option" role="radio" aria-checked="${m.type === state.model}" data-model="${m.type}">
+      <img src="${modelPhoto(m.type)}" alt="" width="96" height="60" loading="lazy">
+      <span><strong>${m.type}</strong><small>${plural(m.capacity, 'pasajero', 'pasajeros', 'passenger', 'passengers')}</small>
+      <em>${m.from_daily_cents ? `${t('Desde', 'From')} ${shortMXN(m.from_daily_cents)}${t('/día', '/day')}` : t('Precio a cotizar', 'Price on request')}</em></span></button>`).join('');
+    box.querySelectorAll('.model-option').forEach(b => b.addEventListener('click', () => chooseModel(b.dataset.model)));
+  }
+
+  function chooseModel(type, fromUser = true) {
+    if (type === state.model) return;
+    state.model = type;
+    // Cambiar de modelo conserva las fechas solo si ese modelo tiene una unidad libre en todo el rango.
+    filterUnits();
+    if (state.start && state.end && !rangeHasFreeUnit(iso(state.start), iso(state.end))) {
+      state.end = null;
+      $('#form-message').textContent = t('Ese modelo no está libre en todas esas fechas: elige el regreso de nuevo.', 'That model is not free for all those dates: pick your return again.');
+    }
+    const title = $('#booking-title');
+    if (title) title.textContent = t(`Solicita tu ${modelName()}`, `Request your ${modelName()}`);
+    const coupon = $('#coupon-box');
+    if (coupon) coupon.hidden = !currentModel()?.from_daily_cents;
+    if (fromUser) try { history.replaceState(null, '', `${location.pathname}?modelo=${encodeURIComponent(type)}${location.hash}`); } catch { /* sin historial */ }
+    renderModels();
     render();
   }
 
@@ -102,11 +145,26 @@
     return Math.floor(days / 7) * p.weekly_cents + Math.min((days % 7) * p.daily_cents, p.weekly_cents);
   }
 
+  // Estimado inmediato con la tarifa "desde" del modelo; el exacto (temporadas) llega del servidor.
+  function localModelQuote(days, m) {
+    if (!m.from_daily_cents) return null;
+    const weekly = m.from_weekly_cents ?? m.from_daily_cents * 7;
+    return Math.floor(days / 7) * weekly + Math.min((days % 7) * m.from_daily_cents, weekly);
+  }
+
   let ticket = 0;
   function renderEstimate() {
     const box = $('#price-estimate');
     const days = rentalDays();
-    const local = days ? localQuote(days) : null;
+    const m = currentModel();
+    // Modelo sin precio publicado: se aparta igual y el precio llega por WhatsApp.
+    if (days && m && !m.from_daily_cents) {
+      box.hidden = false;
+      box.innerHTML = `<strong>${plural(days, 'día', 'días', 'day', 'days')} · ${t('precio a cotizar', 'price on request')}</strong>
+        <small>${t(`Aparta tus fechas y te enviamos el precio del ${m.type} por WhatsApp, sin compromiso.`, `Hold your dates and we will send you the ${m.type} price on WhatsApp, no strings attached.`)}</small>`;
+      return;
+    }
+    const local = days ? (m ? localModelQuote(days, m) : localQuote(days)) : null;
     if (!days || local === null) { box.hidden = true; return; }
     const paint = (total, seasons = [], rate = state.pricing?.usd_rate, discount = 0) => {
       const usd = fmtUSD(total, rate);
@@ -121,10 +179,11 @@
     // Precio exacto del servidor (considera temporadas: Navidad, Semana Santa, verano… y el cupón).
     const mine = ++ticket;
     const coupon = state.coupon ? `&coupon=${encodeURIComponent(state.coupon)}` : '';
-    fetch(`${API_BASE}/public/quote?start_date=${iso(state.start)}&end_date=${iso(state.end)}${coupon}`)
+    const model = state.model ? `&model=${encodeURIComponent(state.model)}` : '';
+    fetch(`${API_BASE}/public/quote?start_date=${iso(state.start)}&end_date=${iso(state.end)}${coupon}${model}`)
       .then(r => (r.ok ? r.json() : null))
       .then(q => {
-        if (!q || mine !== ticket || !q.days) return;
+        if (!q || mine !== ticket || !q.days || q.quote_only) return;
         // Un cupón inválido no se envía con la solicitud: el cliente puede apartar igual sin descuento.
         if (q.coupon && !q.coupon.ok) { state.coupon = ''; couponMessage(lang === 'es' ? q.coupon.message : 'That coupon is not valid for these dates.', true); }
         if (q.coupon?.ok) couponMessage(t(`Cupón ${q.coupon.code} aplicado.`, `Coupon ${q.coupon.code} applied.`));
@@ -199,7 +258,8 @@
     try {
       res = await fetch(`${API_BASE}/public/reservations`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ start_date: iso(state.start), end_date: iso(state.end), client_name: name, client_phone: phone, website: $('#website')?.value || '', coupon: state.coupon || undefined }),
+        body: JSON.stringify({ start_date: iso(state.start), end_date: iso(state.end), client_name: name, client_phone: phone, website: $('#website')?.value || '',
+          coupon: state.coupon || undefined, model: state.model || undefined }),
       });
       data = await res.json().catch(() => null);
     } catch { res = null; }
@@ -208,14 +268,15 @@
     const days = rentalDays();
     const range = `${humanDate(state.start)} – ${humanDate(state.end)} (${plural(days, 'día', 'días', 'day', 'days')})`;
     // El mensaje de WhatsApp va en el idioma del cliente; el personal ve el folio en el panel.
-    const base = t(`Hola, soy ${name}. Quiero rentar una Nissan Urvan: ${range}.`, `Hi, I'm ${name}. I'd like to rent a Nissan Urvan: ${range}.`);
+    const base = t(`Hola, soy ${name}. Quiero rentar un ${modelName()}: ${range}.`, `Hi, I'm ${name}. I'd like to rent a ${modelName()}: ${range}.`);
     let text;
     if (res && res.ok && data?.reservation) {
       const r = data.reservation;
-      const est = r.total_cents ? t(` y el estimado es ${fmtMXN(r.total_cents)}`, ` and the estimate is ${fmtMXN(r.total_cents)}`) : '';
+      const est = r.quote_only ? t(' ¿Me pasan el precio?', ' Could you send me the price?')
+        : r.total_cents ? t(` y el estimado es ${fmtMXN(r.total_cents)}`, ` and the estimate is ${fmtMXN(r.total_cents)}`) : '';
       text = `${base} ${t(`Mi folio es ${r.folio}${est}. ¿Me confirman?`, `My booking number is ${r.folio}${est}. Can you confirm?`)}`;
       msg.textContent = t(`¡Listo! Tu folio es ${r.folio} y te apartamos la unidad unas horas. Escríbenos por WhatsApp para confirmarla.`,
-        `Done! Your booking number is ${r.folio} and we are holding a van for a few hours. Message us on WhatsApp to confirm.`);
+        `Done! Your booking number is ${r.folio} and we are holding the vehicle for a few hours. Message us on WhatsApp to confirm.`);
     } else if (res && res.status === 409) {
       tab?.close();
       msg.textContent = t('Esas fechas se acaban de ocupar. Elige otras.', 'Those dates were just booked. Please choose others.');
@@ -238,6 +299,15 @@
   });
 
   render();
+  // Modelos en línea: el de la URL (?modelo=…), la Nissan Urvan o el primero.
+  window.TURI.models().then(res => {
+    if (!res?.models?.length) return;
+    state.models = res.models;
+    const wanted = new URLSearchParams(location.search).get('modelo');
+    const pick = res.models.find(m => m.type === wanted) ?? res.models.find(m => m.type === 'Nissan Urvan') ?? res.models[0];
+    state.model = null;
+    chooseModel(pick.type, false);
+  });
   loadAvailability();
   window.TURI.pricing().then(p => { state.pricing = p; renderEstimate(); });
 })();

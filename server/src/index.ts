@@ -1,3 +1,4 @@
+import { bumpDataVersion } from './common.js';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
@@ -91,6 +92,12 @@ app.get('/.well-known/assetlinks.json', async (_req, reply) => reply.header('cac
   relation: ['delegate_permission/common.handle_all_urls'],
   target: { namespace: 'android_app', package_name: ANDROID_APP.package, sha256_cert_fingerprints: ANDROID_APP.sha256 },
 }]));
+
+// Todo cambio que sale bien sube la versión de datos para que los demás paneles se actualicen solos.
+app.addHook('onResponse', async (req, reply) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/v1/') && !req.url.startsWith('/v1/auth/')
+    && !req.url.startsWith('/v1/ops/push/') && reply.statusCode < 400) bumpDataVersion();
+});
 
 await app.register(authRoutes);
 await app.register(publicRoutes);

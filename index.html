@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=20261201b">
+  <link rel="stylesheet" href="/styles.css?v=20261214a">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Turi Express MX">
   <meta property="og:title" content="TURI EXPRESS MX | Renta de Nissan Urvan en Mérida">
@@ -63,7 +63,7 @@
       <div class="panel">
         <div class="panel-head"><div><h2>Reserva rápida</h2><small>¿En qué te ayudamos?</small></div><a class="icon-btn" href="/disponibilidad" aria-label="Ver disponibilidad"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
         <div class="price-from" data-price-from hidden>
-          <small>PRECIO DESDE</small>
+          <small>DESDE</small>
           <strong data-mxn></strong>
           <span data-usd></span>
         </div>
@@ -103,9 +103,10 @@
 
 <section class="section" id="disponibilidad"><div class="wrap">
   <div class="section-head"><span class="eyebrow">Disponibilidad</span><h2>Elige tus fechas</h2>
-    <p>Reserva en línea una Nissan Urvan; si una está ocupada, te asignamos otra libre. Para Avanza, Sienna o Kia K3 cotiza por WhatsApp.</p></div>
+    <p>Elige el vehículo y tus fechas. Si una unidad está ocupada, te asignamos otra libre del mismo modelo.</p></div>
   <div class="booking">
       <div class="panel">
+        <div class="model-picker" id="model-picker" role="radiogroup" aria-label="Elige tu vehículo" hidden></div>
         <div class="calendar-top"><button id="previous-month" type="button" aria-label="Mes anterior">‹</button><h3 id="calendar-title"></h3><button id="next-month" type="button" aria-label="Mes siguiente">›</button></div>
         <p id="calendar-hint" class="calendar-hint" data-step="start" aria-live="polite"><i aria-hidden="true"></i><span></span></p>
         <div class="weekdays"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
@@ -113,7 +114,7 @@
         <div class="legend"><span><i class="dot-free"></i>Disponible</span><span><i class="dot-full"></i>Ocupado</span><span><i class="dot-selected"></i>Tu selección</span></div>
       </div>
       <form id="booking-form" class="panel booking-form">
-        <div class="panel-head" style="margin:0;padding-bottom:14px"><div><h3>Solicita tu Nissan Urvan</h3><small>Toca primero el día de entrega y luego el de devolución.</small></div></div>
+        <div class="panel-head" style="margin:0;padding-bottom:14px"><div><h3 id="booking-title">Solicita tu Nissan Urvan</h3><small>Toca primero el día de entrega y luego el de devolución.</small></div></div>
         <div class="date-summary"><div><small>ENTREGA</small><strong id="start-display"></strong></div><div><small>DEVOLUCIÓN</small><strong id="end-display"></strong></div></div>
         <button id="clear-dates" class="text-link" type="button">Elegir de nuevo</button>
         <label>Tu nombre<input id="name" name="name" autocomplete="name" placeholder="Ej. Juan Pérez" required></label>
@@ -174,6 +175,6 @@
   </div></footer>
 
   <a class="wa-float" href="https://wa.me/529995095005?text=Hola%2C%20vengo%20de%20la%20p%C3%A1gina%20%22TURI%20EXPRESS%20MX%22.%20Quiero%20informaci%C3%B3n%20para%20rentar%20una%20Nissan%20Urvan." target="_blank" rel="noopener" aria-label="Escríbenos por WhatsApp"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6a10.6 10.6 0 0 1-5.4-1.5l-.4-.2-3.9 1 1-3.8-.2-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.6 3.6 0 0 0-1.1 2.7 6.3 6.3 0 0 0 1.3 3.3 14.4 14.4 0 0 0 5.5 4.9c2 .9 2.8.9 3.8.8a3.3 3.3 0 0 0 2.1-1.5 2.7 2.7 0 0 0 .2-1.5c-.1-.2-.3-.3-.6-.4z"/></svg><span>¿Rentamos?</span></a>
-  <script src="/site.js?v=20261201b" defer></script><script src="/app.js?v=20261201b" defer></script>
+  <script src="/site.js?v=20261214a" defer></script><script src="/app.js?v=20261214a" defer></script>
 </body>
 </html>

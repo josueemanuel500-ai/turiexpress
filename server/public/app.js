@@ -1,10 +1,10 @@
 // Panel de Turi Express. Sin dependencias ni compilación: módulos nativos del navegador.
 // La sesión vive en una cookie httpOnly (el JavaScript nunca ve el token).
 
-import { ic, hydrateIcons } from './icons.js?v=14';
-import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=14';
+import { ic, hydrateIcons } from './icons.js?v=15';
+import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=15';
 
-const APP_VERSION = '1.6.0'; // Versión del panel; debe coincidir con version.json al desplegar.
+const APP_VERSION = '1.7.0'; // Versión del panel; debe coincidir con version.json al desplegar.
 const TZ = 'America/Merida';
 const OFFSET_H = 6; // Mérida: UTC-6 todo el año
 const $ = (s, el = document) => el.querySelector(s);
@@ -72,8 +72,67 @@ async function api(path, { method = 'GET', body } = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !path.startsWith('/auth/login')) { showLogin(data?.error?.message); throw new ApiError('Sesión requerida', 401, true); }
   if (!res.ok) throw new ApiError(data?.error?.message || 'No se pudo completar la acción', res.status);
+  // Un cambio propio sube la versión de datos: no hace falta recargar por él.
+  if (method !== 'GET') live.rebase = true;
   return data;
 }
+
+// ───────────────────────────── actualización en vivo ─────────────────────────────
+// Cada pocos segundos se pregunta al servidor si algo cambió (otra persona guardó, llegó una solicitud…)
+// y se vuelve a pintar la pantalla actual. Nunca mientras alguien escribe o tiene una ventana abierta.
+const live = { v: null, pending: null, rebase: false, due: false, busy: false };
+const PULSE_MS = 8000;
+
+function editingNow() {
+  if (!$('#modal').hidden) return true;
+  const a = document.activeElement;
+  if (a && a.closest('#view') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+  return Boolean(document.querySelector('#view form[data-dirty]'));
+}
+
+async function pulse() {
+  if (!state.me || document.hidden || live.busy) return;
+  live.busy = true;
+  try {
+    const rebase = live.rebase; live.rebase = false;
+    const r = await api('/ops/pulse');
+    if (live.v !== null && r.v !== live.v && !rebase) live.due = true;
+    if (live.pending !== null && r.pending > live.pending) newRequestAlert(r.pending - live.pending);
+    live.v = r.v; live.pending = r.pending;
+    if (live.due && !editingNow()) {
+      live.due = false;
+      const boot = await api('/ops/bootstrap').catch(() => null);
+      if (boot) Object.assign(state, { vehicles: boot.vehicles, pricing: boot.pricing, business: boot.business, seasons: boot.seasons ?? [], extras: boot.extras ?? {}, fx: boot.fx ?? {} });
+      await route();
+    }
+  } catch { /* sin conexión: se reintenta en el siguiente latido */ }
+  finally { live.busy = false; }
+}
+
+/** Solicitud nueva de la web con el panel abierto: sonido, aviso y contador. */
+function newRequestAlert(n) {
+  toast(n === 1 ? '🔔 Nueva solicitud de la página web' : `🔔 ${n} solicitudes nuevas de la página web`);
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.22, 0.44].forEach((t, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = i === 2 ? 1175 : 880; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.2);
+      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.21);
+    });
+    setTimeout(() => ctx.close(), 1000);
+  } catch { /* sin audio */ }
+  navigator.vibrate?.([200, 100, 200]);
+  refreshBadge();
+}
+
+// Formularios de la vista: al escribir quedan "en edición" y la actualización en vivo espera.
+document.addEventListener('input', e => { const f = e.target.closest?.('#view form'); if (f) f.dataset.dirty = '1'; });
+setInterval(pulse, PULSE_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pulse(); });
+window.addEventListener('focus', () => pulse());
 
 let toastTimer;
 function toast(msg, error = false) {
@@ -459,11 +518,11 @@ views.detalle = {
             <td>${state.me.role === 'admin' ? `<button class="btn ghost sm" data-action="del-payment" data-id="${p.id}" aria-label="Eliminar pago">${ic('trash')}</button>` : ''}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted">Sin pagos registrados.</p>'}
       </div>
-      <div class="section card">
-        <h2>Historial</h2>
+      ${state.me.role === 'admin' ? `<details class="section card audit">
+        <summary><span class="with-ic">${ic('shield')}Historial de movimientos</span><small class="muted">${events.length} registro${events.length === 1 ? '' : 's'} · solo administradores</small></summary>
         <ul class="timeline">${events.map(e => `<li><strong>${esc(eventLabel(e))}</strong> · ${esc(e.actor)}<br><small class="muted">${fmtDT(e.occurred_at)}</small></li>`).join('')}</ul>
-        ${state.me.role === 'admin' ? `<button class="btn danger block" style="margin-top:14px" data-action="delete-reservation" data-id="${r.id}">${ic('trash')}Eliminar renta definitivamente</button>` : ''}
-      </div>`;
+        <button class="btn danger block" style="margin-top:14px" data-action="delete-reservation" data-id="${r.id}">${ic('trash')}Eliminar renta definitivamente</button>
+      </details>` : ''}`;
   },
   after(el) {
     $$('input[data-photo]', el).forEach(input => input.addEventListener('change', async () => {
@@ -918,55 +977,67 @@ views.calendario = {
     const today = localISODate();
     const isCurrent = month === thisMonth();
     const days = Array.from({ length: daysInMonth }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
-    const dayClass = d => {
-      const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
-      return [d === today ? 'today' : '', d < today ? 'past' : '', dow === 0 || dow === 6 ? 'weekend' : ''].join(' ');
-    };
-    const head = days.map(d => {
-      const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
-      return `<th class="${dayClass(d)}"><small>${'DLMMJVS'[dow]}</small><b>${Number(d.slice(8))}</b></th>`;
-    }).join('');
-    const active = state.vehicles.filter(v => v.active);
+    const dow = d => new Date(`${d}T12:00:00Z`).getUTCDay();
+    const dayClass = d => [d === today ? 'today' : '', d < today ? 'past' : '', dow(d) === 0 || dow(d) === 6 ? 'weekend' : ''].join(' ');
+    const allActive = state.vehicles.filter(v => v.active);
+    const types = [...new Set(allActive.map(v => v.vehicle_type || 'Nissan Urvan'))];
+    const type = types.includes(params.t) ? params.t : '';
+    const active = type ? allActive.filter(v => (v.vehicle_type || 'Nissan Urvan') === type) : allActive;
     const busyToday = new Set();
+    const col = d => days.indexOf(d) + 2; // la columna 1 es la de la unidad
+
+    const head = days.map(d => `<div class="tl-day ${dayClass(d)}"><small>${'DLMMJVS'[dow(d)]}</small><b>${Number(d.slice(8))}</b></div>`).join('');
     const rows = active.map(v => {
       const mine = data.filter(r => r.vehicle_id === v.id).map(r => ({ ...r, s: localISODate(new Date(r.starts_at)), e: localISODate(new Date(r.ends_at)) }));
       if (mine.some(x => x.s <= today && x.e >= today && x.status !== 'completed')) busyToday.add(v.id);
-      const cells = days.map(d => {
-        const r = mine.find(x => x.s <= d && x.e >= d && x.status !== 'completed') ?? mine.find(x => x.s <= d && x.e >= d);
-        if (!r) {
-          return d < today
-            ? `<td class="day ${dayClass(d)}"></td>`
-            : `<td class="day free ${dayClass(d)}" data-action="cal-new" data-vehicle="${v.id}" data-date="${d}" title="Libre · toca para crear renta"></td>`;
-        }
-        const start = r.s === d || d === first, end = r.e === d || d === last;
-        const group = ['new', 'quoted', 'hold'].includes(r.status) ? 'pending' : r.status;
-        return `<td class="busy s-${group} ${start ? 'start' : ''} ${end ? 'end' : ''} ${dayClass(d)}" data-action="go" data-href="#/reservas/${r.id}" title="${esc(r.client_name)} · ${STATUS[r.status]} · ${fmtD(r.starts_at)} → ${fmtD(r.ends_at)}"><span>${start ? esc(r.client_name.split(' ')[0]) : '&nbsp;'}</span></td>`;
+      const taken = d => mine.some(x => x.s <= d && x.e >= d);
+      const cells = days.map(d => (d < today || taken(d))
+        ? `<div class="tl-cell ${dayClass(d)}"></div>`
+        : `<button type="button" class="tl-cell free ${dayClass(d)}" data-action="cal-new" data-vehicle="${v.id}" data-date="${d}" aria-label="Crear renta el ${fmtD(d)} en ${esc(v.name)}"></button>`).join('');
+      const bars = mine.map(r => {
+        const s = r.s < first ? first : r.s, e = r.e > last ? last : r.e;
+        const group = ['new', 'quoted', 'hold'].includes(r.status) ? 'pending' : ['assigned', 'deposit_pending'].includes(r.status) ? 'confirmed' : r.status;
+        const span = col(e) - col(s) + 1;
+        return `<a class="tl-bar s-${group} ${r.s < first ? 'cut-l' : ''} ${r.e > last ? 'cut-r' : ''} ${r.e < today ? 'is-past' : ''}" href="#/reservas/${r.id}"
+          style="grid-column:${col(s)} / span ${span}" title="${esc(r.client_name)} · ${r.folio} · ${STATUS[r.status]} · ${fmtD(r.starts_at)} → ${fmtD(r.ends_at)}">
+          <strong>${esc(r.client_name.split(' ')[0])}</strong>${span > 2 ? `<small>${r.folio}</small>` : ''}</a>`;
       }).join('');
-      return `<tr><td class="unit-col">${esc(v.name)}</td>${cells}</tr>`;
+      const now = busyToday.has(v.id);
+      return `<div class="tl-row">
+        <div class="tl-unit"><i class="tl-dot ${now ? 'busy' : 'free'}" title="${now ? 'Ocupada hoy' : 'Libre hoy'}"></i>
+          <div><strong>${esc(v.name)}</strong><small>${esc(v.vehicle_type || 'Nissan Urvan')} · ${v.capacity} pax</small></div></div>
+        ${cells}${bars}</div>`;
     }).join('');
     const unassigned = data.filter(r => !r.vehicle_id && ['new', 'quoted', 'hold'].includes(r.status));
     const free = active.length - busyToday.size;
+    const pending = data.filter(r => ['new', 'quoted', 'hold'].includes(r.status)).length;
+    const link = t => `#/calendario?m=${month}${t ? `&t=${encodeURIComponent(t)}` : ''}`;
     return `
       <div class="view-head"><h1>Calendario</h1>
         <div class="cal-nav">${monthNav('calendario', month)}${isCurrent ? '' : `<a class="btn sm primary" href="#/calendario">${ic('calendar')}Hoy</a>`}</div></div>
-      ${isCurrent ? `<div class="cal-today">
-        <span class="with-ic">${ic('calendar')}<strong>Hoy, ${fmtD(today)}</strong></span>
-        <span class="pill ok">${free} libre${free === 1 ? '' : 's'}</span>
-        <span class="pill in_service">${busyToday.size} ocupada${busyToday.size === 1 ? '' : 's'}</span></div>` : ''}
-      <div class="cal" id="cal-scroll"><table><thead><tr><th class="unit-col">Unidad</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="cal-stats">
+        ${isCurrent ? `<div class="cal-stat"><small>Hoy · ${fmtD(today)}</small><strong><span class="ok-text">${free}</span> libre${free === 1 ? '' : 's'} · ${busyToday.size} ocupada${busyToday.size === 1 ? '' : 's'}</strong></div>` : ''}
+        <div class="cal-stat"><small>Rentas en el mes</small><strong>${data.filter(r => r.vehicle_id).length}</strong></div>
+        ${pending ? `<a class="cal-stat warn" href="#/reservas?f=solicitudes"><small>Por confirmar</small><strong>${pending} solicitud${pending === 1 ? '' : 'es'}</strong></a>` : ''}
+      </div>
+      ${types.length > 1 ? `<div class="chips cal-filter">${['', ...types].map(t => `<a class="chip ${t === type ? 'active' : ''}" href="${link(t)}">${t ? esc(t) : 'Todos'}</a>`).join('')}</div>` : ''}
+      <div class="tl" id="cal-scroll" style="--days:${daysInMonth}">
+        <div class="tl-row tl-head"><div class="tl-unit">Unidad</div>${head}</div>
+        ${rows || '<p class="empty">No hay unidades activas de este modelo.</p>'}
+      </div>
       <div class="legend cal-legend">
         <span><i class="s-pending"></i>Solicitud / apartada</span><span><i class="s-confirmed"></i>Confirmada</span>
         <span><i class="s-in_service"></i>En renta</span><span><i class="s-completed"></i>Terminada</span>
+        <span class="muted">Toca un día libre para crear una renta</span>
       </div>
-      <p class="muted"><small>Toca un día libre para crear una renta, o una barra para ver la renta. Desliza a los lados para ver más días.</small></p>
       ${unassigned.length ? `<div class="section"><h2>Solicitudes sin unidad</h2><div class="list">${unassigned.map(reservationItem).join('')}</div></div>` : ''}`;
   },
   after(el) {
     // Abre centrado en el día de hoy (dejando 2 días antes a la vista) en lugar del día 1.
     const box = $('#cal-scroll', el);
-    const todayTh = $('thead th.today', el);
+    const todayTh = $('.tl-head .tl-day.today', el);
     if (!box || !todayTh) return;
-    const unitW = $('thead th.unit-col', el).offsetWidth;
+    const unitW = $('.tl-head .tl-unit', el).offsetWidth;
     box.scrollLeft = Math.max(0, todayTh.offsetLeft - unitW - todayTh.offsetWidth * 2);
   },
 };
@@ -1441,20 +1512,39 @@ function serviceModal(id) {
   }));
 }
 
+const VEHICLE_TYPES = ['Nissan Urvan', 'Nissan Urvan Equipada', 'Toyota Avanza', 'Toyota Sienna', 'Kia K3'];
+
 function vehicleModal(id) {
   const found = id ? state.vehicles.find(x => x.id === id) : null;
-  const v = found ?? { name: '', capacity: 15, active: true, on_website: true, vehicle_type: 'Nissan Urvan', service_every_km: 10000, service_every_months: 6 };
+  const v = found ?? { name: '', capacity: 15, active: true, on_website: true, vehicle_type: 'Nissan Urvan', price_policy: 'general', service_every_km: 10000, service_every_months: 6 };
+  const types = [...new Set([...VEHICLE_TYPES, ...state.vehicles.map(x => x.vehicle_type).filter(Boolean)])];
+  const policy = v.price_policy ?? (v.daily_rate_cents != null ? 'own' : 'general');
+  const isOther = !types.includes(v.vehicle_type);
   openModal(`<h2>${found ? `Editar ${esc(v.name)}` : 'Nueva unidad'}</h2><form id="mform" class="stack">
     <div class="grid2">
       <label>Nombre<input name="name" required placeholder="Ej. Urvan 4" value="${esc(v.name)}"></label>
-      <label>Tipo de vehículo<input name="vehicle_type" required maxlength="60" list="vehicle-types" value="${esc(v.vehicle_type ?? 'Nissan Urvan')}">
-        <datalist id="vehicle-types">${[...new Set(['Nissan Urvan', 'Nissan Urvan Equipada', 'Toyota Avanza', 'Toyota Sienna', 'Kia K3', ...state.vehicles.map(x => x.vehicle_type).filter(Boolean)])].map(t => `<option value="${esc(t)}">`).join('')}</datalist></label>
+      <label>Modelo
+        <select name="type_pick">${types.map(t => `<option ${t === v.vehicle_type ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+          <option value="__other" ${isOther ? 'selected' : ''}>Otro modelo…</option></select></label>
+      <label data-other-type ${isOther ? '' : 'hidden'}>Nombre del modelo<input name="type_other" maxlength="60" placeholder="Ej. Chevrolet Aveo" value="${isOther ? esc(v.vehicle_type) : ''}"></label>
       <label>Placas<input name="plate" value="${esc(v.plate ?? '')}"></label>
       <label>Pasajeros<input name="capacity" type="number" min="1" max="60" required value="${v.capacity}"></label>
       <label>Año<input name="model_year" type="number" min="1990" max="2100" value="${v.model_year ?? ''}"></label>
       <label>Color<input name="color" value="${esc(v.color ?? '')}"></label>
       <label>Kilometraje actual<input name="odometer_km" type="number" min="0" value="${v.odometer_km ?? ''}"></label>
     </div>
+    <fieldset class="checks"><legend>Precio</legend>
+      <div class="seg" role="radiogroup" aria-label="Cómo se cobra esta unidad">
+        <label><input type="radio" name="price_policy" value="general" ${policy === 'general' ? 'checked' : ''}><span>Tarifa general<small>con temporadas</small></span></label>
+        <label><input type="radio" name="price_policy" value="own" ${policy === 'own' ? 'checked' : ''}><span>Tarifa propia<small>precio de esta unidad</small></span></label>
+        <label><input type="radio" name="price_policy" value="quote" ${policy === 'quote' ? 'checked' : ''}><span>A cotizar<small>sin precio en la web</small></span></label>
+      </div>
+      <div class="grid2" data-own-rates ${policy === 'own' ? '' : 'hidden'}>
+        <label>Por día (MXN)<input name="own_daily" type="number" min="0" step="0.01" inputmode="decimal" value="${v.daily_rate_cents != null ? pesos(v.daily_rate_cents) : ''}"></label>
+        <label>Por semana (MXN)<input name="own_weekly" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Vacío = 7 días" value="${v.weekly_rate_cents != null ? pesos(v.weekly_rate_cents) : ''}"></label>
+      </div>
+      <p class="muted" style="margin:0" data-policy-hint></p>
+    </fieldset>
     <fieldset class="checks"><legend>Vencimientos</legend>
       <div class="grid2">
         <label>Seguro<input name="insurance_expires" type="date" value="${v.insurance_expires ?? ''}"></label>
@@ -1468,35 +1558,53 @@ function vehicleModal(id) {
         <label>O cada (meses)<input name="service_every_months" type="number" min="1" max="36" required value="${v.service_every_months ?? 6}"></label>
       </div>
     </fieldset>
-    <fieldset class="checks"><legend>Tarifa propia (otro tipo de vehículo)</legend>
-      <div class="grid2">
-        <label>Por día (MXN)<input name="own_daily" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Vacío = tarifa general" value="${v.daily_rate_cents != null ? pesos(v.daily_rate_cents) : ''}"></label>
-        <label>Por semana (MXN)<input name="own_weekly" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Vacío = 7 días" value="${v.weekly_rate_cents != null ? pesos(v.weekly_rate_cents) : ''}"></label>
-      </div>
-      <p class="muted" style="margin:0"><small>Déjalo vacío si esta unidad cobra lo mismo que las demás (tarifa general y temporadas).</small></p>
-    </fieldset>
     <label>Enlace del GPS (opcional)<input name="gps_url" type="url" inputmode="url" placeholder="https://… (enlace para ver la unidad en el mapa)" value="${esc(v.gps_url ?? '')}"></label>
     <label>Notas<textarea name="notes">${esc(v.notes ?? '')}</textarea></label>
     <label class="check"><input type="checkbox" name="active" ${v.active ? 'checked' : ''}> Activa (disponible para rentar)</label>
-    <label class="check"><input type="checkbox" name="on_website" ${v.on_website !== false ? 'checked' : ''}> Ofrecer en la página web (calendario público)</label>
-    <p class="muted" style="margin:-6px 0 0"><small>Solo aplica al tipo «Nissan Urvan»: el calendario público vende Urvan de 15 pasajeros. Los demás modelos se cotizan por WhatsApp.</small></p>
+    <label class="check"><input type="checkbox" name="on_website" ${v.on_website !== false ? 'checked' : ''}> Ofrecer en la página web (el cliente elige el modelo en el calendario)</label>
     <p class="form-error" hidden></p>
-    <div class="row"><button class="btn primary" type="submit">Guardar</button><button class="btn" type="button" data-action="close-modal">Cancelar</button></div></form>`,
-  card => onSubmit($('#mform', card), async d => {
-    const num = x => (x === '' ? null : Number(x));
-    const body = {
-      name: d.name, plate: d.plate, capacity: Number(d.capacity), model_year: num(d.model_year), color: d.color,
-      odometer_km: num(d.odometer_km), notes: d.notes, active: Boolean(d.active),
-      insurance_expires: d.insurance_expires || null, verification_expires: d.verification_expires || null, permit_expires: d.permit_expires || null,
-      service_every_km: Number(d.service_every_km), service_every_months: Number(d.service_every_months),
-      vehicle_type: d.vehicle_type, on_website: Boolean(d.on_website), gps_url: d.gps_url || null,
-      daily_rate_cents: d.own_daily === '' ? null : toCents(d.own_daily),
-      weekly_rate_cents: d.own_weekly === '' ? null : toCents(d.own_weekly),
+    <div class="row"><button class="btn primary" type="submit">Guardar</button><button class="btn" type="button" data-action="close-modal">Cancelar</button>
+      ${found ? `<button class="btn danger ghost push-right" type="button" data-action="delete-vehicle" data-id="${v.id}">${ic('trash')}Eliminar</button>` : ''}</div></form>`,
+  card => {
+    const form = $('#mform', card);
+    const sync = () => {
+      const p = form.price_policy.value;
+      $('[data-own-rates]', card).hidden = p !== 'own';
+      $('[data-other-type]', card).hidden = form.type_pick.value !== '__other';
+      $('[data-policy-hint]', card).innerHTML = `<small>${{
+        general: 'Cobra la tarifa general de Ajustes, con los precios de temporada.',
+        own: 'Cobra su propio precio, sin temporadas. En la web aparece "Desde" este precio.',
+        quote: 'En la web se ve "Precio a cotizar": el cliente aparta y tú le confirmas el precio por WhatsApp.',
+      }[p]}</small>`;
     };
-    const { vehicle } = await api(found ? `/ops/vehicles/${id}` : '/ops/vehicles', { method: found ? 'PUT' : 'POST', body });
-    if (found) Object.assign(found, vehicle); else state.vehicles.push(vehicle);
-    closeModal(); toast(found ? 'Unidad guardada' : 'Unidad agregada'); route();
-  }));
+    form.addEventListener('change', sync); sync();
+    onSubmit(form, async d => {
+      const num = x => (x === '' ? null : Number(x));
+      const type = d.type_pick === '__other' ? (d.type_other || '').trim() : d.type_pick;
+      if (type.length < 2) throw new Error('Escribe el nombre del modelo');
+      if (d.price_policy === 'own' && d.own_daily === '') throw new Error('Escribe el precio por día de la tarifa propia');
+      const body = {
+        name: d.name, plate: d.plate, capacity: Number(d.capacity), model_year: num(d.model_year), color: d.color,
+        odometer_km: num(d.odometer_km), notes: d.notes, active: Boolean(d.active),
+        insurance_expires: d.insurance_expires || null, verification_expires: d.verification_expires || null, permit_expires: d.permit_expires || null,
+        service_every_km: Number(d.service_every_km), service_every_months: Number(d.service_every_months),
+        vehicle_type: type, on_website: Boolean(d.on_website), gps_url: d.gps_url || null, price_policy: d.price_policy,
+        daily_rate_cents: d.price_policy === 'own' && d.own_daily !== '' ? toCents(d.own_daily) : null,
+        weekly_rate_cents: d.price_policy === 'own' && d.own_weekly !== '' ? toCents(d.own_weekly) : null,
+      };
+      const { vehicle } = await api(found ? `/ops/vehicles/${id}` : '/ops/vehicles', { method: found ? 'PUT' : 'POST', body });
+      if (found) Object.assign(found, vehicle); else state.vehicles.push(vehicle);
+      closeModal(); toast(found ? 'Unidad guardada' : 'Unidad agregada'); route();
+    });
+  });
+}
+
+async function deleteVehicle(id) {
+  const v = state.vehicles.find(x => x.id === id);
+  if (!v || !confirm(`¿Eliminar ${v.name}?\n\nDeja de aparecer en el panel y en la página web. Si ya tuvo rentas, su historial y reportes se conservan.`)) return;
+  const r = await api(`/ops/vehicles/${id}`, { method: 'DELETE' });
+  state.vehicles = state.vehicles.filter(x => x.id !== id);
+  closeModal(); toast(r.result === 'archived' ? `${v.name} dada de baja (su historial se conserva)` : `${v.name} eliminada`); route();
 }
 
 async function staffModal(id) {
@@ -1693,6 +1801,7 @@ document.addEventListener('click', async e => {
     case 'del-expense': if (confirm('¿Eliminar este gasto?')) run(async () => { await api(`/ops/expenses/${el.dataset.id}`, { method: 'DELETE' }); toast('Gasto eliminado'); route(); }); break;
     case 'edit-vehicle': vehicleModal(el.dataset.id); break;
     case 'new-vehicle': vehicleModal(null); break;
+    case 'delete-vehicle': run(() => deleteVehicle(el.dataset.id)); break;
     case 'coupon-new': couponModal(null); break;
     case 'coupon-edit': couponModal(el.dataset.id); break;
     case 'vehicle-service': serviceModal(el.dataset.id); break;

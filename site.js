@@ -10,7 +10,7 @@
   // El dólar es solo referencia: se redondea a dólares enteros.
   const fmtUSD = (cents, rate) => (rate ? `US$${Math.round(cents / 100 / rate).toLocaleString(locale)}` : '');
 
-  let pricingPromise = null;
+  let pricingPromise = null, modelsPromise = null;
   const TURI = window.TURI = {
     lang, locale, fmtMXN, fmtUSD,
     API_BASE: LOCAL ? 'http://localhost:3001/v1' : 'https://api.turiexpress.com.mx/v1',
@@ -20,6 +20,16 @@
       pricingPromise ??= fetch(`${TURI.API_BASE}/public/pricing`).then(r => (r.ok ? r.json() : null)).catch(() => null);
       return pricingPromise;
     },
+    /** Modelos que se ofrecen en línea: { models: [{ type, capacity, from_daily_cents|null, from_weekly_cents }], usd_rate }. */
+    models() {
+      modelsPromise ??= fetch(`${TURI.API_BASE}/public/models`).then(r => (r.ok ? r.json() : null)).catch(() => null);
+      return modelsPromise;
+    },
+    // Foto de cada modelo (las demás usan la de la Urvan).
+    modelPhoto: type => `/auto-${({ 'Nissan Urvan': 'urvan-sencilla', 'Nissan Urvan Equipada': 'urvan-equipada', 'Toyota Avanza': 'toyota-avanza',
+      'Toyota Sienna': 'toyota-sienna', 'Kia K3': 'kia-k3' })[type] ?? 'urvan-sencilla'}.webp`,
+    // Precio por día sin decimales: "$1,800".
+    shortMXN: cents => `$${Math.round(cents / 100).toLocaleString(locale)}`,
   };
 
   // Menú móvil
@@ -39,19 +49,40 @@
 
   document.querySelectorAll('[data-year]').forEach(el => { el.textContent = new Date().getFullYear(); });
 
-  // "Precio desde": tarifa diaria en pesos y su equivalente aproximado en dólares.
+  // "Desde $X / día": el precio más bajo del modelo (por defecto la Nissan Urvan), con el ahorro de la
+  // renta semanal y la referencia en dólares. Los modelos sin precio publicado dicen "Precio a cotizar".
   const boxes = document.querySelectorAll('[data-price-from]');
-  if (boxes.length) {
-    TURI.pricing().then(p => {
-      if (!p || !p.daily_cents) return;
+  const cards = document.querySelectorAll('[data-model-price]');
+  if (boxes.length || cards.length) {
+    TURI.models().then(res => {
+      if (!res) return;
+      const find = type => res.models.find(m => m.type === type);
       const perDay = TURI.t('/ día', '/ day');
-      const usd = fmtUSD(p.daily_cents, p.usd_rate);
+      const saving = m => {
+        if (!m.from_daily_cents || !m.from_weekly_cents) return 0;
+        return Math.round((1 - m.from_weekly_cents / 7 / m.from_daily_cents) * 100);
+      };
       boxes.forEach(box => {
-        box.querySelector('[data-mxn]').textContent = `${fmtMXN(p.daily_cents)} ${perDay}`;
-        box.querySelector('[data-usd]').textContent = usd
-          ? TURI.t(`≈ ${usd} por día · cobro en pesos`, `≈ ${usd} per day · charged in pesos`)
-          : TURI.t('Tarifa semanal disponible', 'Weekly rate available');
+        const m = find(box.dataset.model || 'Nissan Urvan') ?? res.models.find(x => x.from_daily_cents);
+        if (!m?.from_daily_cents) return;
+        const usd = fmtUSD(m.from_daily_cents, res.usd_rate);
+        const off = saving(m);
+        box.querySelector('[data-mxn]').innerHTML = `${TURI.shortMXN(m.from_daily_cents)} <em>MXN ${perDay}</em>`;
+        box.querySelector('[data-usd]').innerHTML = [
+          off >= 5 ? `<b class="save">${TURI.t(`Por semana ahorras ${off}%`, `Save ${off}% by the week`)}</b>` : '',
+          usd ? TURI.t(`≈ ${usd} por día · cobro en pesos`, `≈ ${usd} per day · charged in pesos`) : '',
+        ].filter(Boolean).join('<br>');
         box.hidden = false;
+      });
+      cards.forEach(el => {
+        const m = find(el.dataset.modelPrice);
+        const card = el.closest('[data-model]');
+        // Modelo que hoy no se ofrece en línea: solo WhatsApp.
+        if (!m) { card?.querySelector('[data-book]')?.setAttribute('hidden', ''); return; }
+        el.innerHTML = m.from_daily_cents
+          ? `<small>${TURI.t('Desde', 'From')}</small> <strong>${TURI.shortMXN(m.from_daily_cents)}</strong> <span>MXN ${perDay}</span>`
+          : `<strong class="quote">${TURI.t('Precio a cotizar', 'Price on request')}</strong>`;
+        el.hidden = false;
       });
     });
   }

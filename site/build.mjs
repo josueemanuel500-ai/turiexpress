@@ -8,7 +8,7 @@ import { LEGAL } from './legal.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://turiexpress.com.mx';
-const VERSION = '20261201b';
+const VERSION = '20261214a';
 const WA = '529995095005';
 const WA_DISPLAY = '+52 999 509 5005';
 const PANEL_URL = 'https://api.turiexpress.com.mx/';
@@ -89,6 +89,7 @@ function bookingBlock(x, lang) {
   const terms = urlOf('terms', lang), privacy = urlOf('privacy', lang);
   return `<div class="booking">
       <div class="panel">
+        <div class="model-picker" id="model-picker" role="radiogroup" aria-label="${x('Elige tu vehículo', 'Choose your vehicle')}" hidden></div>
         <div class="calendar-top"><button id="previous-month" type="button" aria-label="${x('Mes anterior', 'Previous month')}">‹</button><h3 id="calendar-title"></h3><button id="next-month" type="button" aria-label="${x('Mes siguiente', 'Next month')}">›</button></div>
         <p id="calendar-hint" class="calendar-hint" data-step="start" aria-live="polite"><i aria-hidden="true"></i><span></span></p>
         <div class="weekdays">${x(['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map(d => `<span>${d}</span>`).join('')}</div>
@@ -96,7 +97,7 @@ function bookingBlock(x, lang) {
         <div class="legend"><span><i class="dot-free"></i>${x('Disponible', 'Available')}</span><span><i class="dot-full"></i>${x('Ocupado', 'Booked')}</span><span><i class="dot-selected"></i>${x('Tu selección', 'Your dates')}</span></div>
       </div>
       <form id="booking-form" class="panel booking-form">
-        <div class="panel-head" style="margin:0;padding-bottom:14px"><div><h3>${x('Solicita tu Nissan Urvan', 'Request your Nissan Urvan')}</h3><small>${x('Toca primero el día de entrega y luego el de devolución.', 'Tap your pick-up day first, then your return day.')}</small></div></div>
+        <div class="panel-head" style="margin:0;padding-bottom:14px"><div><h3 id="booking-title">${x('Solicita tu Nissan Urvan', 'Request your Nissan Urvan')}</h3><small>${x('Toca primero el día de entrega y luego el de devolución.', 'Tap your pick-up day first, then your return day.')}</small></div></div>
         <div class="date-summary"><div><small>${x('ENTREGA', 'PICK-UP')}</small><strong id="start-display"></strong></div><div><small>${x('DEVOLUCIÓN', 'RETURN')}</small><strong id="end-display"></strong></div></div>
         <button id="clear-dates" class="text-link" type="button">${x('Elegir de nuevo', 'Choose again')}</button>
         <label>${x('Tu nombre', 'Your name')}<input id="name" name="name" autocomplete="name" placeholder="${x('Ej. Juan Pérez', 'e.g. John Smith')}" required></label>
@@ -147,7 +148,7 @@ const CONTENT = {
       <div class="panel">
         <div class="panel-head"><div><h2>${x('Reserva rápida', 'Quick booking')}</h2><small>${x('¿En qué te ayudamos?', 'How can we help?')}</small></div><a class="icon-btn" href="${urlOf('availability', lang)}" aria-label="${x('Ver disponibilidad', 'Check availability')}">${icon('arrow')}</a></div>
         <div class="price-from" data-price-from hidden>
-          <small>${x('PRECIO DESDE', 'PRICES FROM')}</small>
+          <small>${x('DESDE', 'FROM')}</small>
           <strong data-mxn></strong>
           <span data-usd></span>
         </div>
@@ -187,7 +188,7 @@ const CONTENT = {
 
 <section class="section" id="${x('disponibilidad', 'availability')}"><div class="wrap">
   <div class="section-head"><span class="eyebrow">${x('Disponibilidad', 'Availability')}</span><h2>${x('Elige tus fechas', 'Pick your dates')}</h2>
-    <p>${x('Reserva en línea una Nissan Urvan; si una está ocupada, te asignamos otra libre. Para Avanza, Sienna o Kia K3 cotiza por WhatsApp.', 'Book a Nissan Urvan online; if one is booked, we assign you another free one. For Avanza, Sienna or Kia K3, ask for a quote on WhatsApp.')}</p></div>
+    <p>${x('Elige el vehículo y tus fechas. Si una unidad está ocupada, te asignamos otra libre del mismo modelo.', 'Choose your vehicle and dates. If one unit is booked, we assign you another free one of the same model.')}</p></div>
   ${bookingBlock(x, lang)}
 </div></section>
 
@@ -229,7 +230,7 @@ ${ctaBand(x, lang)}`,
       <li>${x('Hasta 15 pasajeros', 'Up to 15 passengers')}</li><li>${x('Aire acondicionado', 'Air conditioning')}</li>
       <li>${x('Transmisión manual', 'Manual transmission')}</li><li>Bluetooth</li><li>${x('Espacio para equipaje', 'Room for luggage')}</li>
     </ul>
-    <div class="price-from" data-price-from hidden style="margin:20px 0 0"><small>${x('PRECIO DESDE', 'PRICES FROM')}</small><strong data-mxn></strong><span data-usd></span></div>
+    <div class="price-from" data-price-from hidden style="margin:20px 0 0"><small>${x('DESDE', 'FROM')}</small><strong data-mxn></strong><span data-usd></span></div>
     <div class="actions" style="margin-top:20px"><a class="btn btn-primary" href="${urlOf('availability', lang)}">${icon('calendar')}${x('Consultar fechas', 'Check dates')}</a></div>
   </div>
 </div></section>
@@ -239,10 +240,10 @@ ${ctaBand(x, lang)}`,
 
   availability: {
     title: ['Disponibilidad | TURI EXPRESS MX', 'Availability | TURI EXPRESS MX'],
-    description: ['Consulta la disponibilidad de Nissan Urvan para renta en Mérida y aparta tus fechas.', 'Check Nissan Urvan availability in Mérida and hold your dates, with prices in pesos and US dollars.'],
+    description: ['Consulta la disponibilidad de Nissan Urvan, Toyota Avanza, Toyota Sienna y Kia K3 en Mérida y aparta tus fechas en línea.', 'Check availability of Nissan Urvan, Toyota Avanza, Toyota Sienna and Kia K3 in Mérida and hold your dates online, with prices in pesos and US dollars.'],
     body: (x, lang) => `
 <section class="wrap"><div class="page-hero"><span class="eyebrow">${x('Disponibilidad', 'Availability')}</span><h1>${x('Elige las fechas de tu viaje.', 'Choose your travel dates.')}</h1>
-  <p>${x('Revisa el calendario; te asignamos una Nissan Urvan libre para tu grupo.', 'Check the calendar; we assign a free Nissan Urvan to your group.')}</p></div></section>
+  <p>${x('Elige el vehículo, revisa el calendario y aparta tus fechas en un minuto.', 'Pick your vehicle, check the calendar and hold your dates in a minute.')}</p></div></section>
 <section class="section" style="padding-top:20px"><div class="wrap">${bookingBlock(x, lang)}</div></section>`,
     scripts: ['app'],
   },
@@ -337,22 +338,25 @@ ${ctaBand(x, lang)}`,
 
 function otherModels(x, lang) {
   // Fotos de estudio en fondo blanco, 800×500 (16:10); se muestran completas, nunca recortadas.
+  // El precio "Desde" lo pone site.js con los datos del sistema (o "Precio a cotizar").
   const models = [
-    ['urvan-sencilla', 'Nissan Urvan', x('Hasta 15 pasajeros · manual', 'Up to 15 passengers · manual'), x('Nuestra unidad para grupos: resérvala en línea.', 'Our group van: book it online.'), true],
+    ['urvan-sencilla', 'Nissan Urvan', x('Hasta 15 pasajeros · manual', 'Up to 15 passengers · manual'), x('La favorita para grupos, eventos y traslados.', 'The go-to van for groups, events and transfers.')],
     ['urvan-equipada', 'Nissan Urvan Equipada', x('Hasta 15 pasajeros', 'Up to 15 passengers'), x('Más confort para viajes largos.', 'Extra comfort for long trips.')],
     ['toyota-avanza', 'Toyota Avanza', x('7 pasajeros · automática', '7 passengers · automatic'), x('Ideal para familias y grupos pequeños.', 'Great for families and small groups.')],
     ['toyota-sienna', 'Toyota Sienna', x('7 pasajeros · automática', '7 passengers · automatic'), x('Minivan cómoda para viajes en familia.', 'A comfortable minivan for family trips.')],
     ['kia-k3', 'Kia K3', x('5 pasajeros · automático', '5 passengers · automatic'), x('Sedán práctico para ciudad y carretera.', 'A practical sedan for city and highway.')],
   ];
-  const cta = (name, online) => online
-    ? `<a class="link-arrow" href="${urlOf('availability', lang)}">${x('Consultar fechas', 'Check dates')}${icon('arrow')}</a>`
-    : `<a class="link-arrow" href="${waHref(x(`Hola, me interesa rentar un ${name}. ¿Qué disponibilidad y precio tienen?`, `Hi, I'm interested in renting a ${name}. What availability and price do you have?`))}" target="_blank" rel="noopener">${x('Cotizar por WhatsApp', 'Get a quote on WhatsApp')}${icon('arrow')}</a>`;
+  const wa = name => waHref(x(`Hola, me interesa rentar un ${name}. ¿Qué disponibilidad y precio tienen?`, `Hi, I'm interested in renting a ${name}. What availability and price do you have?`));
   return `<section class="section"><div class="wrap">
   <div class="section-head center"><span class="eyebrow">${x('Nuestros modelos', 'Our models')}</span><h2>${x('Elige tu vehículo', 'Choose your vehicle')}</h2>
-    <p>${x('La Urvan se reserva en línea; los demás modelos se cotizan por WhatsApp.', 'The Urvan can be booked online; ask for a quote on WhatsApp for the other models.')}</p></div>
-  <div class="models-grid">${models.map(([img, name, seats, text, online]) => `<article class="card model-card">
+    <p>${x('Aparta en línea el modelo que necesitas y te confirmamos por WhatsApp.', 'Hold the model you need online and we confirm on WhatsApp.')}</p></div>
+  <div class="models-grid">${models.map(([img, name, seats, text]) => `<article class="card model-card" data-model="${name}">
     <figure class="model-photo"><img src="/auto-${img}.webp" width="800" height="500" loading="lazy" alt="${name}"></figure>
-    <h3>${name}</h3><p class="model-seats">${seats}</p><p>${text}</p>${cta(name, online)}</article>`).join('')}</div>
+    <h3>${name}</h3><p class="model-seats">${seats}</p>
+    <p class="model-price" data-model-price="${name}" hidden></p>
+    <p>${text}</p>
+    <a class="btn btn-primary btn-sm model-book" data-book href="${urlOf('availability', lang)}?modelo=${encodeURIComponent(name)}">${icon('calendar')}${x('Ver fechas', 'Check dates')}</a>
+    <a class="link-arrow" href="${wa(name)}" target="_blank" rel="noopener">${x('Cotizar por WhatsApp', 'Ask on WhatsApp')}${icon('arrow')}</a></article>`).join('')}</div>
 </div></section>`;
 }
 
@@ -378,7 +382,7 @@ function local(c) {
   <div class="card"><span class="icon">${icon(c.icon)}</span><h2 style="font-size:30px">${pick(c.h2)}</h2><p>${pick(c.text)}</p>
     <ul class="check-list">${c.list.map(l => `<li>${pick(l)}</li>`).join('')}</ul></div>
   <aside class="panel"><div class="panel-head"><div><h3>${pick(c.aside)}</h3><small>${pick(c.asideText)}</small></div></div>
-    <div class="price-from" data-price-from hidden><small>${x('PRECIO DESDE', 'PRICES FROM')}</small><strong data-mxn></strong><span data-usd></span></div>
+    <div class="price-from" data-price-from hidden><small>${x('DESDE', 'FROM')}</small><strong data-mxn></strong><span data-usd></span></div>
     <a class="btn btn-primary" style="width:100%" href="${urlOf('availability', lang)}">${icon('calendar')}${x('Consultar fechas', 'Check dates')}</a></aside>
 </div></section>
 ${ctaBand(x, lang)}`;
