@@ -664,3 +664,11 @@ details.audit .timeline { margin-top: 14px; }
 .pk-opt.sel i { opacity: 1; }
 .pk-opt:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 639px) { .pk-opt { min-height: 50px; font-size: 15.5px; } .pk-day { font-size: 15.5px; } }
+
+/* Con una ventana (o la hoja del calendario en celular) abierta, la página de atrás no se desliza.
+   El deslizamiento dentro de la ventana tampoco "se pasa" a la página al llegar al final. */
+html { scrollbar-gutter: stable; }
+html.modal-open, html.modal-open body, html.pk-lock, html.pk-lock body { overflow: hidden; }
+.modal { overscroll-behavior: contain; touch-action: none; }
+.modal-card, .pk-pop, .pk-menu, .pk-times { overscroll-behavior: contain; }
+.pk-backdrop { touch-action: none; }

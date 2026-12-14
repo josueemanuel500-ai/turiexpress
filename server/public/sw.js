@@ -1,7 +1,7 @@
 // Service worker del panel: notificaciones push y carga offline del cascarón.
 // Los datos (/v1/*) nunca se guardan en caché: son privados y deben estar al día.
-const CACHE = 'turi-panel-v18';
-const SHELL = ['/', '/index.html', '/app.css?v=18', '/app.js?v=18', '/icons.js?v=18', '/charts.js?v=18', '/pickers.js?v=18', '/manifest.webmanifest', '/icons/icon-192.png', '/logo-icono.png', '/fonts/manrope-latin.woff2'];
+const CACHE = 'turi-panel-v19';
+const SHELL = ['/', '/index.html', '/app.css?v=19', '/app.js?v=19', '/icons.js?v=19', '/charts.js?v=19', '/pickers.js?v=19', '/manifest.webmanifest', '/icons/icon-192.png', '/logo-icono.png', '/fonts/manrope-latin.woff2'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

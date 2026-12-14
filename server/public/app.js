@@ -1,11 +1,11 @@
 // Panel de Turi Express. Sin dependencias ni compilación: módulos nativos del navegador.
 // La sesión vive en una cookie httpOnly (el JavaScript nunca ve el token).
 
-import { ic, hydrateIcons } from './icons.js?v=18';
-import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=18';
-import { pickerOpen } from './pickers.js?v=18';
+import { ic, hydrateIcons } from './icons.js?v=19';
+import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=19';
+import { pickerOpen } from './pickers.js?v=19';
 
-const APP_VERSION = '1.7.3'; // Versión del panel; debe coincidir con version.json al desplegar.
+const APP_VERSION = '1.7.4'; // Versión del panel; debe coincidir con version.json al desplegar.
 const TZ = 'America/Merida';
 const OFFSET_H = 6; // Mérida: UTC-6 todo el año
 const $ = (s, el = document) => el.querySelector(s);
@@ -146,10 +146,11 @@ function toast(msg, error = false) {
 function openModal(html, onReady) {
   $('#modal-card').innerHTML = html;
   $('#modal').hidden = false;
+  document.documentElement.classList.add('modal-open'); // la página de atrás no se desliza
   onReady?.($('#modal-card'));
   $('#modal-card input, #modal-card select')?.focus();
 }
-const closeModal = () => { $('#modal').hidden = true; $('#modal-card').innerHTML = ''; };
+const closeModal = () => { $('#modal').hidden = true; $('#modal-card').innerHTML = ''; document.documentElement.classList.remove('modal-open'); };
 // Tocar el fondo oscuro cierra la ventana solo si el toque EMPEZÓ en el fondo: arrastrar desde dentro
 // (firmar, seleccionar texto, deslizar) y soltar fuera ya no la cierra.
 let modalDownOnBackdrop = false;

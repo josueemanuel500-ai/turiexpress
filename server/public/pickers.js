@@ -29,6 +29,7 @@ function closePop(restoreFocus = false) {
   const { pop, anchor, backdrop } = current;
   current = null;
   pop.remove(); backdrop?.remove();
+  document.documentElement.classList.remove('pk-lock');
   anchor.setAttribute('aria-expanded', 'false');
   anchor.classList.remove('open');
   if (restoreFocus) anchor.focus();
@@ -45,6 +46,7 @@ function showPop(anchor, pop) {
     backdrop.className = 'pk-backdrop';
     backdrop.addEventListener('click', () => closePop(true));
     document.body.append(backdrop);
+    document.documentElement.classList.add('pk-lock'); // en celular la página de atrás no se desliza
   }
   document.body.append(pop);
   anchor.setAttribute('aria-expanded', 'true');
