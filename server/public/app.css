@@ -667,8 +667,64 @@ details.audit .timeline { margin-top: 14px; }
 
 /* Con una ventana (o la hoja del calendario en celular) abierta, la página de atrás no se desliza.
    El deslizamiento dentro de la ventana tampoco "se pasa" a la página al llegar al final. */
-html { scrollbar-gutter: stable; }
+@media (min-width: 900px) { html { scrollbar-gutter: stable; } }
 html.modal-open, html.modal-open body, html.pk-lock, html.pk-lock body { overflow: hidden; }
 .modal { overscroll-behavior: contain; touch-action: none; }
 .modal-card, .pk-pop, .pk-menu, .pk-times { overscroll-behavior: contain; }
 .pk-backdrop { touch-action: none; }
+
+/* ───────── Ancho del panel en computadora ─────────
+   El contenido se centra en el espacio libre junto al menú y crece según la preferencia de cada persona
+   (Ajustes → Ancho de la pantalla). Las reglas de varias columnas dependen del ancho REAL del contenido
+   (container queries), así funcionan igual con cualquier preferencia o tamaño de ventana. */
+:root { --view-max: 1600px; }
+html[data-width="normal"] { --view-max: 1100px; }
+html[data-width="completo"] { --view-max: 100%; }
+.view { max-width: var(--view-max); container-type: inline-size; container-name: view; }
+/* Formularios y fichas: más cómodos angostos aunque la pantalla sea grande. */
+.view[data-view="nueva"], .view[data-view="editar"] { max-width: min(var(--view-max), 1100px); }
+.view[data-view="detalle"] { max-width: min(var(--view-max), 1280px); }
+@media (min-width: 900px) {
+  .shell { padding-left: 230px; }
+  .view { margin: 0 auto; }
+}
+.width-card .seg span { padding: 10px 8px; }
+@media (max-width: 899px) { .width-card { display: none; } }
+
+/* Inicio */
+.dash-row { display: grid; gap: 16px; }
+.dash-row > .dash-top { margin: 0; }
+.dash-pair { display: grid; gap: 16px; }
+.dash-pair > div > h2 { margin-bottom: 10px; }
+@media (min-width: 700px) { .fleet { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } }
+@container view (min-width: 1240px) {
+  .dash-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: stretch; }
+  .dash-row .dash-top { grid-template-columns: 1fr; }
+  .dash-row .kpis.kpis-3 { grid-template-columns: repeat(3, 1fr); }
+  .dash-row .kpis.kpis-3 > :first-child { grid-column: auto; }
+  .dash-trend { display: flex; flex-direction: column; }
+  .dash-trend .chart { flex: 1; }
+  .dash-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .dash-pair > .card { margin-top: 38px; }
+}
+
+/* Listas (rentas, clientes, solicitudes, historial…): dos o más columnas cuando hay espacio. */
+@container view (min-width: 1240px) {
+  .view > .list, .view > .section > .list, .dash-pair .list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+  .list > .empty { grid-column: 1 / -1; }
+}
+
+/* Ajustes: tarjetas en dos columnas. */
+@container view (min-width: 1240px) {
+  .settings-cols { columns: 2; column-gap: 16px; }
+  .settings-cols > * { break-inside: avoid; margin: 0 0 16px; display: block; }
+  .settings-cols > .card.stack { display: grid; }
+}
+
+/* Calendario: si cabe, el mes completo sin deslizar a los lados (los días se ensanchan para llenar). */
+@container view (min-width: 1100px) {
+  .tl { --col: max(40px, calc((100cqw - var(--unit) - 14px) / var(--days))); }
+}
+.dash-row, .dash-pair { grid-template-columns: minmax(0, 1fr); }
+/* Menú inferior en celulares angostos: que los 6 botones quepan sin salirse de la orilla. */
+@media (max-width: 899px) { .nav a { min-width: 0; } .nav a .ic { padding: 4px 0; width: 100%; max-width: 56px; } }

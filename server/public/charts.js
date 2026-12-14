@@ -50,6 +50,9 @@ function drawLine(host, data) {
   // Etiquetas directas al final de cada línea, separadas para que no choquen.
   const ends = series.map((s, k) => ({ k, y: y(s.values.at(-1)) })).sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
+  // Si al separarlas la de abajo se sale del área (p. ej. las dos en $0), se suben juntas para no chocar con el mes.
+  const over = (ends.at(-1)?.y ?? 0) - (m.t + ih);
+  if (over > 0) ends.forEach(e => { e.y -= over; });
 
   host.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Cobrado y gastos de los últimos ${months.length} meses">
     ${ci >= 0 ? `<rect x="${x(ci) - Math.min(28, iw / months.length / 2)}" y="${m.t}" width="${Math.min(56, iw / months.length)}" height="${ih}" rx="8" fill="#f1f8f8"/>` : ''}

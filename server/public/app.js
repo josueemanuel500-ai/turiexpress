@@ -1,11 +1,11 @@
 // Panel de Turi Express. Sin dependencias ni compilación: módulos nativos del navegador.
 // La sesión vive en una cookie httpOnly (el JavaScript nunca ve el token).
 
-import { ic, hydrateIcons } from './icons.js?v=19';
-import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=19';
-import { pickerOpen } from './pickers.js?v=19';
+import { ic, hydrateIcons } from './icons.js?v=20';
+import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=20';
+import { pickerOpen } from './pickers.js?v=20';
 
-const APP_VERSION = '1.7.4'; // Versión del panel; debe coincidir con version.json al desplegar.
+const APP_VERSION = '1.7.5'; // Versión del panel; debe coincidir con version.json al desplegar.
 const TZ = 'America/Merida';
 const OFFSET_H = 6; // Mérida: UTC-6 todo el año
 const $ = (s, el = document) => el.querySelector(s);
@@ -223,6 +223,7 @@ async function route() {
   $('#fab').hidden = !['inicio', 'reservas', 'calendario', 'clientes'].includes(name) || Boolean(id);
   const ticket = ++currentRender;
   const el = $('#view');
+  el.dataset.view = name; // el diseño ajusta el ancho según la pantalla (formularios más angostos)
   // Misma pantalla (cambiar de mes, guardar…): se queda el contenido actual mientras cargan los datos
   // nuevos, sin parpadeo ni salto al inicio. Otra pantalla: el indicador solo aparece si tarda.
   const key = `${name}/${id ?? ''}`;
@@ -324,7 +325,8 @@ views.inicio = {
       <div id="push-banner">${pushBanner()}</div>
       ${d.pending_requests ? `<a class="banner" href="#/reservas?f=solicitudes"><span class="with-ic">${ic('bell')}${d.pending_requests} solicitud${d.pending_requests > 1 ? 'es' : ''} nueva${d.pending_requests > 1 ? 's' : ''} por atender</span><span class="with-ic">Ver${ic('right')}</span></a>` : ''}
 
-      <div class="dash-top section">
+      <div class="dash-row section">
+      <div class="dash-top">
         <div class="card hero">
           <small>Utilidad de ${monthLabel(month).toLowerCase()}</small>
           <strong class="hero-num ${d.profit_cents < 0 ? 'neg' : ''}">${mxn(d.profit_cents)}</strong>
@@ -345,10 +347,11 @@ views.inicio = {
         </div>
       </div>
 
-      <div class="section card">
+      <div class="card dash-trend">
         <div class="chart-head"><h2>Cobrado y gastos</h2><span class="muted">Últimos 6 meses</span></div>
         <div class="chart-legend"><span><i style="background:${SERIES[0]}"></i>Cobrado</span><span><i style="background:${SERIES[1]}"></i>Gastos</span></div>
         <div class="chart" data-chart="trend"></div>
+      </div>
       </div>
 
       <div class="donuts section">
@@ -375,9 +378,10 @@ views.inicio = {
       </div>
 
       <div class="section"><h2>Unidades ahora</h2><div class="fleet">${fleet}</div></div>
-      <div class="section"><h2>Agenda próxima</h2><div class="list">${agenda}</div></div>
+      <div class="dash-pair section">
+      <div><h2>Agenda próxima</h2><div class="list">${agenda}</div></div>
 
-      <div class="section card">
+      <div class="card">
         <div class="chart-head"><h2>Por unidad</h2><span class="muted">${monthLabel(month)}</span></div>
         <div class="table-wrap"><table class="data">
           <thead><tr><th>Unidad</th><th class="num">Días</th><th class="num">Cobrado</th><th class="num">Gastos</th><th class="num">Utilidad</th></tr></thead>
@@ -390,6 +394,7 @@ views.inicio = {
             <td class="num">${mxn(d.per_vehicle.reduce((t, v) => t + Number(v.income_cents) - Number(v.expense_cents), 0))}</td></tr></tfoot>
         </table></div>
         <p class="muted"><small>"Cobrado" es el dinero recibido en el mes. Los gastos generales (sin unidad) no aparecen en esta tabla.</small></p>
+      </div>
       </div>`;
   },
   after(el) { mountCharts(el, this.charts); },
@@ -1351,6 +1356,29 @@ function systemCard(sys) {
   </div>`;
 }
 
+// Ancho del panel en computadora: cada persona elige el suyo (se guarda en este navegador).
+const WIDTHS = { normal: 'Normal', amplio: 'Amplio', completo: 'Completo' };
+const WIDTH_HINT = { normal: 'Columna centrada, como antes', amplio: 'Aprovecha pantallas grandes', completo: 'Todo el ancho del monitor' };
+function currentWidth() { try { const w = localStorage.getItem('turi-width'); return WIDTHS[w] ? w : 'amplio'; } catch { return 'amplio'; } }
+function applyWidth(w = currentWidth()) { document.documentElement.dataset.width = w; }
+applyWidth();
+function widthCard() {
+  const cur = currentWidth();
+  return `<div class="card section stack width-card">
+    <h2 class="with-ic">${ic('monitor')}Ancho de la pantalla</h2>
+    <p class="muted" style="margin:0"><small>Cuánto espacio usa el panel en tu computadora. Solo cambia en este dispositivo; en el celular siempre se ajusta solo.</small></p>
+    <div class="seg" role="radiogroup" aria-label="Ancho de la pantalla">${Object.entries(WIDTHS).map(([k, v]) => `
+      <label><input type="radio" name="panel-width" value="${k}" ${k === cur ? 'checked' : ''}><span>${v}<small>${WIDTH_HINT[k]}</small></span></label>`).join('')}
+    </div>
+  </div>`;
+}
+document.addEventListener('change', e => {
+  if (e.target.name !== 'panel-width') return;
+  try { localStorage.setItem('turi-width', e.target.value); } catch { /* sin almacenamiento */ }
+  applyWidth(e.target.value);
+  toast(`Ancho: ${WIDTHS[e.target.value]}`);
+});
+
 views.ajustes = {
   async render() {
     const admin = state.me.role === 'admin';
@@ -1364,6 +1392,8 @@ views.ajustes = {
     const today = localISODate();
     return `
       <div class="view-head"><h1>Ajustes</h1></div>
+      <div class="settings-cols">
+      ${widthCard()}
       ${androidApp ? updateCard() : ''}
       ${installCard()}
       ${admin ? `
@@ -1448,7 +1478,8 @@ views.ajustes = {
         <p class="muted"><small>Al cambiarla se cierran tus sesiones en otros dispositivos.</small></p>
         <p class="form-error" hidden></p><div><button class="btn primary" type="submit">Cambiar contraseña</button></div>
       </form>
-      <div class="section"><button class="btn danger block" data-action="logout">${ic('logout')}Cerrar sesión</button></div>`;
+      <div class="section"><button class="btn danger block" data-action="logout">${ic('logout')}Cerrar sesión</button></div>
+      </div>`;
   },
   after(el) {
     const pricing = $('#pricing', el);
