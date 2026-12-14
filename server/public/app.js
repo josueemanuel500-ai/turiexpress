@@ -1,11 +1,11 @@
 // Panel de Turi Express. Sin dependencias ni compilación: módulos nativos del navegador.
 // La sesión vive en una cookie httpOnly (el JavaScript nunca ve el token).
 
-import { ic, hydrateIcons } from './icons.js?v=16';
-import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=16';
-import './pickers.js?v=16';
+import { ic, hydrateIcons } from './icons.js?v=17';
+import { mountCharts, hideTip, SERIES, OTHER } from './charts.js?v=17';
+import { pickerOpen } from './pickers.js?v=17';
 
-const APP_VERSION = '1.7.1'; // Versión del panel; debe coincidir con version.json al desplegar.
+const APP_VERSION = '1.7.2'; // Versión del panel; debe coincidir con version.json al desplegar.
 const TZ = 'America/Merida';
 const OFFSET_H = 6; // Mérida: UTC-6 todo el año
 const $ = (s, el = document) => el.querySelector(s);
@@ -86,6 +86,7 @@ const PULSE_MS = 8000;
 
 function editingNow() {
   if (!$('#modal').hidden) return true;
+  if (pickerOpen()) return true; // calendario o lista desplegable abiertos
   const a = document.activeElement;
   if (a && a.closest('#view') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
   return Boolean(document.querySelector('#view form[data-dirty]'));

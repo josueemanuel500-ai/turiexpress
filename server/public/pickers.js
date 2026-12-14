@@ -47,27 +47,40 @@ function showPop(anchor, pop) {
     document.body.append(backdrop);
   }
   document.body.append(pop);
-  if (!sheet) {
-    const r = anchor.getBoundingClientRect();
-    const w = Math.max(pop.offsetWidth, pop.classList.contains('pk-menu') ? r.width : 0);
-    pop.style.minWidth = pop.classList.contains('pk-menu') ? `${r.width}px` : '';
-    const h = pop.offsetHeight;
-    const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
-    const below = r.bottom + 6, above = r.top - h - 6;
-    pop.style.left = `${left}px`;
-    pop.style.top = `${below + h > innerHeight - 8 && above > 8 ? above : below}px`;
-  }
   anchor.setAttribute('aria-expanded', 'true');
   anchor.classList.add('open');
-  current = { pop, anchor, backdrop };
+  current = { pop, anchor, backdrop, sheet, width: innerWidth };
+  place();
 }
+
+/** Coloca la ventana junto a su campo (en computadora). Se llama al abrir y al desplazar la página. */
+function place() {
+  if (!current || current.sheet) return;
+  const { pop, anchor } = current;
+  const r = anchor.getBoundingClientRect();
+  // El campo salió de la vista o desapareció: ahí sí se cierra.
+  if (!anchor.isConnected || r.bottom < 0 || r.top > innerHeight) { closePop(); return; }
+  const isMenu = pop.classList.contains('pk-menu');
+  pop.style.minWidth = isMenu ? `${r.width}px` : '';
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+  const below = r.bottom + 6, above = r.top - h - 6;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${below + h > innerHeight - 8 && above > 8 ? above : Math.max(8, Math.min(below, innerHeight - h - 8))}px`;
+}
+
+/** Hay un calendario o lista abiertos (la actualización automática espera a que se cierren). */
+export const pickerOpen = () => Boolean(current);
 
 document.addEventListener('pointerdown', e => {
   if (current && !current.pop.contains(e.target) && !current.anchor.contains(e.target) && !current.backdrop) closePop();
 }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && current) { e.stopPropagation(); closePop(true); } }, true);
-window.addEventListener('resize', () => closePop());
-document.addEventListener('scroll', e => { if (current && !current.pop.contains(e.target) && !current.backdrop) closePop(); }, true);
+// En celular la barra del navegador aparece/desaparece al deslizar y cambia el alto: eso no cierra nada.
+// Solo se cierra si cambia el ancho (girar el teléfono, cambiar el tamaño de la ventana).
+window.addEventListener('resize', () => { if (!current) return; if (innerWidth !== current.width) closePop(); else place(); });
+// Desplazar la página mueve la ventana junto con su campo en lugar de cerrarla.
+document.addEventListener('scroll', e => { if (current && !current.pop.contains(e.target)) place(); }, true);
 
 /** El código del panel a veces cambia .value directo: así el botón visible se entera. */
 function watchValue(el, onChange) {
@@ -249,7 +262,7 @@ function openMenu(sel, btn) {
   showPop(btn, pop);
   const selBtn = pop.querySelector('.pk-opt.sel') || pop.querySelector('.pk-opt:not(:disabled)');
   selBtn?.focus({ preventScroll: true });
-  selBtn?.scrollIntoView({ block: 'nearest' });
+  if (selBtn) pop.scrollTop = Math.max(0, selBtn.offsetTop - pop.clientHeight / 2 + selBtn.offsetHeight / 2);
 }
 
 // ───────────────────────── activación automática ─────────────────────────
@@ -262,7 +275,11 @@ export function enhancePickers(root = document) {
 
 let queued = false;
 new MutationObserver(() => {
+  if (current && !current.anchor.isConnected) closePop();
   if (queued) return;
   queued = true;
   queueMicrotask(() => { queued = false; enhancePickers(); });
 }).observe(document.documentElement, { childList: true, subtree: true });
+
+// Lo que ya estaba en la página al cargar este archivo.
+enhancePickers();
