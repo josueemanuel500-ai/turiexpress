@@ -72,8 +72,18 @@ function place() {
 /** Hay un calendario o lista abiertos (la actualización automática espera a que se cierren). */
 export const pickerOpen = () => Boolean(current);
 
+// Tocar fuera cierra el calendario o la lista. Si ese toque cae en el fondo de una ventana del panel,
+// solo se cierra el calendario: la ventana sigue abierta (se descarta ese clic).
+let swallowClick = null;
 document.addEventListener('pointerdown', e => {
-  if (current && !current.pop.contains(e.target) && !current.anchor.contains(e.target) && !current.backdrop) closePop();
+  if (current && !current.pop.contains(e.target) && !current.anchor.contains(e.target) && !current.backdrop) {
+    closePop();
+    if (e.target.classList?.contains('modal')) swallowClick = e.target;
+  }
+}, true);
+document.addEventListener('click', e => {
+  if (swallowClick && e.target === swallowClick) { e.stopPropagation(); e.preventDefault(); }
+  swallowClick = null;
 }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && current) { e.stopPropagation(); closePop(true); } }, true);
 // En celular la barra del navegador aparece/desaparece al deslizar y cambia el alto: eso no cierra nada.
